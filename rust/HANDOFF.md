@@ -24,6 +24,7 @@ Cập nhật: 2026-12-30. Người dùng giao tiếp bằng **tiếng Việt**.
 
 ## Release (từ 2026-12-30)
 - Mỗi lần push hoặc merge vào `main`, `.github/workflows/release.yml` chạy clippy, test, build rồi tạo release `v<version>-build.<số lần chạy>`. Phiên bản lấy từ `rust/Cargo.toml`.
+- Trang web: `site/` (`template.html`, chữ ba ngôn ngữ trong `texts.json`), `python site/build.py [owner/repo]` tạo `_site/`; `.github/workflows/pages.yml` đưa lên GitHub Pages khi `site/` thay đổi trên `main`. Repo phải bật Settings → Pages → Source: GitHub Actions.
 - Comment trong code: ngắn, chỉ ghi điều code không tự nói được; không ghi lịch sử phiên bản.
 
 ## Ngôn ngữ (từ 2026-12-30)

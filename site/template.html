@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<link rel="canonical" href="{{url}}{{path}}">
+<link rel="alternate" hreflang="en" href="{{url}}">
+<link rel="alternate" hreflang="vi" href="{{url}}vi/">
+<link rel="alternate" hreflang="zh-Hans" href="{{url}}zh/">
+<link rel="alternate" hreflang="x-default" href="{{url}}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="{{url}}{{path}}">
+<meta property="og:image" content="{{url}}img/icon.png">
+<link rel="icon" href="{{root}}img/icon.png">
+<link rel="stylesheet" href="{{root}}style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="bar">
+      <a class="brand" href="./"><img src="{{root}}img/icon.png" width="36" height="36" alt="">RuShido</a>
+      <nav class="langs" aria-label="{{languages}}">
+        <a href="{{root}}" lang="en" hreflang="en"{{at_en}}>English</a>
+        <a href="{{root}}vi/" lang="vi" hreflang="vi"{{at_vi}}>Tiếng Việt</a>
+        <a href="{{root}}zh/" lang="zh-Hans" hreflang="zh-Hans"{{at_zh}}>简体中文</a>
+      </nav>
+      <a href="{{repo}}">GitHub</a>
+    </div>
+    <div class="intro">
+      <h1>{{headline}}</h1>
+      <p>{{lead}}</p>
+      <div class="actions">
+        <a class="button" href="{{repo}}/releases/latest">{{download}}</a>
+        <a href="#install">{{how}}</a>
+      </div>
+      <p class="needs">{{needs}}</p>
+    </div>
+  </div>
+</header>
+<main>
+  <div class="wrap shot">
+    <picture>
+      <source srcset="{{root}}img/{{code}}-dark.webp" media="(prefers-color-scheme: dark)">
+      <img src="{{root}}img/{{code}}-light.webp" width="1760" height="1040" alt="{{shot}}">
+    </picture>
+  </div>
+
+  <section class="wrap check">
+    <div>
+      <h2>{{check_title}}</h2>
+      <p>{{check_1}}</p>
+      <p>{{check_2}}</p>
+      <p><strong>{{check_3}}</strong></p>
+    </div>
+    <figure class="map">
+      {{map}}
+      <figcaption>{{map_caption}}</figcaption>
+    </figure>
+  </section>
+
+  <section class="wrap">
+    <h2>{{table_title}}</h2>
+    <table>
+      <tbody>
+{{rows}}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="wrap" id="install">
+    <h2>{{install_title}}</h2>
+    <ol>
+{{steps}}
+    </ol>
+    <p class="note">{{unsigned}}</p>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <p>{{license}}</p>
+    <p>{{winfsp}}</p>
+  </div>
+</footer>
+<script>
+  const map = document.querySelector('.map'), page = document.documentElement;
+  if ('IntersectionObserver' in window) {
+    page.classList.add('wait');
+    new IntersectionObserver((seen, self) => {
+      if (!seen.some(e => e.isIntersecting)) return;
+      page.classList.replace('wait', 'go');
+      self.disconnect();
+    }, { threshold: .4 }).observe(map);
+  }
+</script>
+</body>
+</html>

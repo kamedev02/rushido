@@ -1,0 +1,110 @@
+{
+  "en": {
+    "lang": "en",
+    "title": "RuShido: open Mac disks on Windows",
+    "description": "RuShido opens Mac (APFS) disks in Windows Explorer like any other drive. Read-only by default, with experimental writing. Free and open source.",
+    "languages": "Language",
+    "headline": "Open Mac disks on Windows",
+    "lead": "Plug in an APFS disk and it appears in Explorer with its own drive letter. Open and copy your files as from any other drive.",
+    "download": "Download for Windows",
+    "how": "How to install",
+    "needs": "Free and open source. Windows 10 or 11, 64-bit.",
+    "shot": "The RuShido window with two Mac disks: Projects as drive E:, which can be written, and Photos as drive F:, read-only",
+    "check_title": "It checks the whole disk before it writes a byte",
+    "check_1": "Every disk opens read-only. When you click “Allow writing”, RuShido reads the disk's whole structure first and refuses to write if anything does not add up.",
+    "check_2": "New data goes to free blocks, and the disk switches to it only once it is complete. If the cable comes out halfway, the disk goes back to its last saved state.",
+    "check_3": "Writing is still experimental. Back up important files first, and click “Safely eject” before you unplug.",
+    "map_caption": "Every block must be used exactly once (red) or free (gray).",
+    "table_title": "What works today",
+    "rows": [
+      ["APFS disks", "Read and write", "Writing is experimental and turned on per disk."],
+      ["Encrypted APFS volumes", "Read only", "Unlock them with their password."],
+      ["Files compressed by macOS", "Read only", "They open like normal files."],
+      ["Disks with snapshots", "Read only", "Delete the snapshots on the Mac to allow writing."],
+      ["Files stored only in iCloud", "Not readable", "Download them on the Mac first."],
+      ["HFS+, Time Machine and .dmg files", "Not yet", ""]
+    ],
+    "install_title": "Install",
+    "steps": [
+      "Install <a href=\"https://winfsp.dev/rel/\">WinFsp</a>, the driver that lets RuShido add drives to Explorer.",
+      "Download the <a href=\"{{repo}}/releases/latest\">latest release</a>, unpack the .zip and open <code>rushido.exe</code>.",
+      "Click “Install service” and agree when Windows asks for administrator rights.",
+      "Plug in your Mac disk. It shows up in Explorer after a few seconds."
+    ],
+    "unsigned": "The program is not code-signed, so Windows may show a SmartScreen warning. Each release comes with a SHA-256 file to check your download.",
+    "license": "RuShido is free software under the GPL-3.0, a rewrite in Rust of <a href=\"https://github.com/ErsinZorba/Hashido\">Hashido</a> by Ersin Zorba. <a href=\"{{repo}}\">Source code</a>, <a href=\"{{repo}}/issues\">report a problem</a>.",
+    "winfsp": "Uses <a href=\"https://github.com/winfsp/winfsp\">WinFsp - Windows File System Proxy</a>, Copyright (C) Bill Zissimopoulos."
+  },
+  "vi": {
+    "lang": "vi",
+    "title": "RuShido: mở ổ đĩa Mac trên Windows",
+    "description": "RuShido mở ổ đĩa Mac (APFS) trong Windows Explorer như ổ thường. Mặc định chỉ đọc, có thể ghi (thử nghiệm). Miễn phí và mã nguồn mở.",
+    "languages": "Ngôn ngữ",
+    "headline": "Mở ổ đĩa Mac trên Windows",
+    "lead": "Cắm ổ APFS vào là ổ hiện trong Explorer với ký tự ổ riêng. Bạn mở và chép file như với mọi ổ khác.",
+    "download": "Tải cho Windows",
+    "how": "Cách cài đặt",
+    "needs": "Miễn phí và mã nguồn mở. Windows 10 hoặc 11, 64-bit.",
+    "shot": "Cửa sổ RuShido với hai ổ Mac: Dự án ở ổ E: đã bật ghi, và Ảnh gia đình ở ổ F: chỉ đọc",
+    "check_title": "Kiểm tra toàn bộ ổ trước khi ghi",
+    "check_1": "Ổ nào cũng mở ở chế độ chỉ đọc. Khi bạn bấm “Cho phép ghi”, RuShido đọc toàn bộ cấu trúc ổ trước và từ chối ghi nếu có điểm không khớp.",
+    "check_2": "Dữ liệu mới được ghi vào vùng trống, và ổ chỉ chuyển sang dùng khi đã ghi xong. Nếu tuột cáp giữa chừng, ổ trở về lần lưu gần nhất.",
+    "check_3": "Tính năng ghi vẫn đang thử nghiệm. Hãy sao lưu file quan trọng trước, và bấm “Gỡ ổ an toàn” trước khi rút ổ.",
+    "map_caption": "Mỗi khối trên ổ phải được dùng đúng một lần (đỏ) hoặc còn trống (xám).",
+    "table_title": "Hiện đã làm được gì",
+    "rows": [
+      ["Ổ APFS", "Đọc và ghi", "Ghi là tính năng thử nghiệm, bật riêng cho từng ổ."],
+      ["Volume APFS mã hóa", "Chỉ đọc", "Mở khóa bằng mật khẩu của volume."],
+      ["File do macOS nén", "Chỉ đọc", "Mở được như file thường."],
+      ["Ổ có snapshot", "Chỉ đọc", "Muốn ghi thì xóa snapshot trên máy Mac trước."],
+      ["File chỉ lưu trên iCloud", "Không đọc được", "Hãy tải về trên máy Mac trước."],
+      ["HFS+, Time Machine và file .dmg", "Chưa hỗ trợ", ""]
+    ],
+    "install_title": "Cài đặt",
+    "steps": [
+      "Cài <a href=\"https://winfsp.dev/rel/\">WinFsp</a>, driver giúp RuShido thêm ổ đĩa vào Explorer.",
+      "Tải <a href=\"{{repo}}/releases/latest\">bản mới nhất</a>, giải nén file .zip rồi mở <code>rushido.exe</code>.",
+      "Bấm “Cài đặt dịch vụ” và đồng ý khi Windows hỏi quyền quản trị.",
+      "Cắm ổ Mac vào. Sau vài giây ổ sẽ hiện trong Explorer."
+    ],
+    "unsigned": "Chương trình chưa có chữ ký số nên Windows có thể hiện cảnh báo SmartScreen. Mỗi bản phát hành có kèm file SHA-256 để bạn đối chiếu file đã tải.",
+    "license": "RuShido là phần mềm tự do theo giấy phép GPL-3.0, viết lại bằng Rust từ <a href=\"https://github.com/ErsinZorba/Hashido\">Hashido</a> của Ersin Zorba. <a href=\"{{repo}}\">Mã nguồn</a>, <a href=\"{{repo}}/issues\">báo lỗi</a>.",
+    "winfsp": "Sử dụng <a href=\"https://github.com/winfsp/winfsp\">WinFsp - Windows File System Proxy</a>, Copyright (C) Bill Zissimopoulos."
+  },
+  "zh": {
+    "lang": "zh-Hans",
+    "title": "RuShido：在 Windows 上打开 Mac 磁盘",
+    "description": "RuShido 可在 Windows 资源管理器中像普通磁盘一样打开 Mac (APFS) 磁盘。默认只读，写入为实验性功能。免费且开源。",
+    "languages": "语言",
+    "headline": "在 Windows 上打开 Mac 磁盘",
+    "lead": "插入 APFS 磁盘，它就会以独立的驱动器号出现在资源管理器中。像使用其他磁盘一样打开和复制文件。",
+    "download": "下载 Windows 版",
+    "how": "安装方法",
+    "needs": "免费且开源。适用于 64 位 Windows 10 或 11。",
+    "shot": "RuShido 窗口，显示两个 Mac 磁盘：驱动器 E:“项目”可写入，驱动器 F:“照片”为只读",
+    "check_title": "写入之前，先检查整个磁盘",
+    "check_1": "所有磁盘默认以只读方式打开。点击“允许写入”后，RuShido 会先读取磁盘的全部结构，发现任何不一致都会拒绝写入。",
+    "check_2": "新数据写入空闲块，全部写完后磁盘才会切换过去。如果中途断开连接，磁盘会回到上次保存的状态。",
+    "check_3": "写入仍是实验性功能。请先备份重要文件，拔出磁盘前请点击“安全弹出”。",
+    "map_caption": "每个块必须恰好使用一次（红色）或处于空闲状态（灰色）。",
+    "table_title": "目前支持的功能",
+    "rows": [
+      ["APFS 磁盘", "读取和写入", "写入为实验性功能，需要为每个磁盘单独启用。"],
+      ["加密的 APFS 宗卷", "只读", "使用宗卷密码解锁。"],
+      ["由 macOS 压缩的文件", "只读", "可像普通文件一样打开。"],
+      ["包含快照的磁盘", "只读", "如需写入，请先在 Mac 上删除快照。"],
+      ["仅存储在 iCloud 的文件", "无法读取", "请先在 Mac 上下载。"],
+      ["HFS+、时间机器和 .dmg 文件", "尚不支持", ""]
+    ],
+    "install_title": "安装",
+    "steps": [
+      "安装 <a href=\"https://winfsp.dev/rel/\">WinFsp</a>，RuShido 通过这个驱动程序在资源管理器中添加磁盘。",
+      "下载<a href=\"{{repo}}/releases/latest\">最新版本</a>，解压 .zip 文件并打开 <code>rushido.exe</code>。",
+      "点击“安装服务”，并在 Windows 请求管理员权限时选择同意。",
+      "插入 Mac 磁盘。几秒后它会显示在资源管理器中。"
+    ],
+    "unsigned": "程序尚未进行代码签名，Windows 可能会显示 SmartScreen 警告。每个版本都附有 SHA-256 文件，可用于核对下载内容。",
+    "license": "RuShido 是基于 GPL-3.0 许可的自由软件，是 Ersin Zorba 的 <a href=\"https://github.com/ErsinZorba/Hashido\">Hashido</a> 的 Rust 重写版。<a href=\"{{repo}}\">源代码</a>，<a href=\"{{repo}}/issues\">报告问题</a>。",
+    "winfsp": "使用 <a href=\"https://github.com/winfsp/winfsp\">WinFsp - Windows File System Proxy</a>，Copyright (C) Bill Zissimopoulos。"
+  }
+}

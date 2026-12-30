@@ -14,3 +14,6 @@ logs.txt
 .vs/
 .vscode/
 .env
+
+# Built website
+/_site/
