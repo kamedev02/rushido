@@ -1,0 +1,118 @@
+// Building blocks shared by the pages. Icons are glyphs of "Segoe MDL2 Assets" (part of Windows 10 and 11).
+import { Palette } from "std-widgets.slint";
+
+export component Icon inherits Text {
+    in property <length> size: 16px;
+    font-family: "Segoe MDL2 Assets";
+    font-size: root.size;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    accessible-role: none;
+}
+
+export component Card inherits Rectangle {
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Palette.foreground.with-alpha(0.13);
+    background: Palette.control-background;
+}
+
+export component Muted inherits Text {
+    font-size: 12px;
+    wrap: word-wrap;
+    opacity: 0.72;
+}
+
+export component SectionTitle inherits Text {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+export component PageHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    spacing: 12px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 2px;
+        Text { text: root.title; font-size: 24px; font-weight: 600; }
+        Muted { text: root.subtitle; }
+    }
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout { spacing: 8px; @children }
+    }
+}
+
+/// One line of the settings: what it is on the left, its control on the right.
+export component SettingRow inherits Card {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> detail;
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 14px;
+        Icon { width: 22px; text: root.icon; size: 18px; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.title; wrap: word-wrap; }
+            if root.detail != "": Muted { text: root.detail; }
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout { spacing: 8px; @children }
+        }
+    }
+}
+
+export component NavItem inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+    height: 38px;
+    border-radius: 6px;
+    background: root.selected || touch.has-hover ? Palette.foreground.with-alpha(root.selected ? 0.09 : 0.05) : transparent;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: Palette.foreground;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
+
+    Rectangle {
+        x: 0px;
+        width: 3px;
+        height: 18px;
+        border-radius: 1.5px;
+        background: root.selected ? Palette.accent-background : transparent;
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 8px;
+        spacing: 12px;
+        Icon { width: 18px; text: root.icon; }
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            font-weight: root.selected ? 600 : 400;
+            overflow: elide;
+        }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+    focus := FocusScope {
+        x: 0px;
+        width: 0px;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+}

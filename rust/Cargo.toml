@@ -1,0 +1,31 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "1.9.1"
+edition = "2024"
+authors = ["Ersin Zorba"]
+license = "GPL-3.0-only"
+rust-version = "1.85"
+
+[workspace.dependencies]
+serde_json = "1"
+uuid = "1"
+sha2 = "0.10"
+aes = { version = "0.8", features = ["zeroize"] }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+zeroize = "1"
+miniz_oxide = "0.8"
+unicode-normalization = "0.1"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

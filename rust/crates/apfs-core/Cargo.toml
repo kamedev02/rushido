@@ -1,0 +1,21 @@
+[package]
+name = "apfs-core"
+description = "APFS container and volume reader/writer (port of Apfs.Core)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+uuid.workspace = true
+sha2.workspace = true
+aes.workspace = true
+pbkdf2.workspace = true
+zeroize.workspace = true
+miniz_oxide.workspace = true
+unicode-normalization.workspace = true
+
+[lints]
+workspace = true

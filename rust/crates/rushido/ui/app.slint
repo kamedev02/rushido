@@ -1,0 +1,220 @@
+import { Tr } from "lang.slint";
+import { Button, Palette, Spinner } from "std-widgets.slint";
+import { Icon, Muted, NavItem } from "widgets.slint";
+import { ContainerRow, DiskRow, DisksPage, VolumeRow } from "disks.slint";
+import { AboutPage, ActivityPage, LinkRow, LogRow, SettingsPage, SupportPage } from "pages.slint";
+
+export { Tr, DiskRow, ContainerRow, VolumeRow, LinkRow, LogRow }
+
+export component AppWindow inherits Window {
+    title: "RuShido";
+    icon: @image-url("../assets/icon.png");
+    preferred-width: 880px;
+    preferred-height: 620px;
+    min-width: 680px;
+    min-height: 460px;
+    default-font-size: 13px;
+    default-font-family: Tr.lang == 2 ? "Microsoft YaHei UI" : "Segoe UI";
+    background: Palette.background;
+
+    // 0 disks, 1 activity, 2 settings, 3 support, 4 about
+    in-out property <int> page;
+    in property <string> version;
+    in property <string> service-version;
+    in property <string> service-text;
+    in property <string> service-short;
+    in property <bool> service-ok;
+    in property <bool> service-installed;
+    in property <bool> winfsp-ok;
+    in property <string> winfsp-text;
+    in property <string> log-path;
+    in property <bool> reachable;
+    in property <[DiskRow]> disks;
+    in property <[LogRow]> activity;
+    in-out property <string> message;
+    in property <bool> message-error;
+    in property <int> confirm-eject: -1;
+    in-out property <int> confirm-write: -1;
+    in property <bool> working;
+
+    // Settings (0 Windows, 1 light, 2 dark)
+    in-out property <int> theme;
+    // 0 Windows, then Vietnamese, English, Chinese
+    in-out property <int> language;
+    in-out property <bool> auto-open;
+    in-out property <bool> show-system;
+
+    in property <string> author;
+    in property <[LinkRow]> author-links;
+    in property <[LinkRow]> donate;
+    in property <[LinkRow]> upstream;
+    in property <[LinkRow]> credits;
+
+    callback install();
+    callback uninstall();
+    callback get-winfsp();
+    callback open-log();
+    callback open-drive(string);
+    callback open-url(string);
+    callback rescan();
+    callback eject(int, bool);
+    callback cancel-eject();
+    callback remount(int);
+    callback set-writable(int, int, bool);
+    callback unlock(int, int, int, string);
+    callback settings-changed();
+    callback copy-diagnostics();
+
+    public function apply-theme() {
+        Palette.color-scheme = root.theme == 1 ? ColorScheme.light : (root.theme == 2 ? ColorScheme.dark : ColorScheme.unknown);
+    }
+    public function copy-text(text: string) {
+        clipboard.text = text;
+        clipboard.select-all();
+        clipboard.copy();
+        clipboard.text = "";
+    }
+    function copy-value(text: string) {
+        root.copy-text(text);
+        root.message = Tr.t("Đã sao chép: ", "Copied: ", "已复制：") + text;
+    }
+
+    clipboard := TextInput { x: 0px; y: 0px; width: 0px; height: 0px; visible: false; single-line: false; }
+
+    Timer {
+        interval: 6s;
+        running: root.message != "" && !root.message-error && !root.working;
+        triggered => { root.message = ""; }
+    }
+
+    HorizontalLayout {
+        Rectangle {
+            width: 200px;
+            background: Palette.foreground.with-alpha(0.035);
+            VerticalLayout {
+                padding: 12px;
+                spacing: 4px;
+                HorizontalLayout {
+                    padding: 6px;
+                    padding-bottom: 16px;
+                    spacing: 10px;
+                    Image { source: @image-url("../assets/icon.png"); width: 30px; height: 30px; }
+                    Text { text: "RuShido"; font-size: 17px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+                }
+                NavItem { icon: "\u{EDA2}"; text: Tr.t("Ổ đĩa", "Disks", "磁盘"); selected: root.page == 0; clicked => { root.page = 0; } }
+                NavItem { icon: "\u{E81C}"; text: Tr.t("Hoạt động", "Activity", "活动"); selected: root.page == 1; clicked => { root.page = 1; } }
+                NavItem { icon: "\u{E713}"; text: Tr.t("Cấu hình", "Settings", "设置"); selected: root.page == 2; clicked => { root.page = 2; } }
+                Rectangle { vertical-stretch: 1; }
+                NavItem { icon: "\u{EB51}"; text: Tr.t("Ủng hộ", "Support", "支持"); selected: root.page == 3; clicked => { root.page = 3; } }
+                NavItem { icon: "\u{E946}"; text: Tr.t("Giới thiệu", "About", "关于"); selected: root.page == 4; clicked => { root.page = 4; } }
+                Rectangle { height: 1px; background: Palette.foreground.with-alpha(0.13); }
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-top: 8px;
+                    padding-bottom: 4px;
+                    spacing: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.service-ok ? #2e9d5a : #d9822b; }
+                    }
+                    Muted { text: root.service-short; horizontal-stretch: 1; vertical-alignment: center; }
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 24px;
+            padding-bottom: 16px;
+            spacing: 12px;
+
+            if root.page == 0: DisksPage {
+                vertical-stretch: 1;
+                disks: root.disks;
+                reachable: root.reachable;
+                working: root.working;
+                confirm-eject: root.confirm-eject;
+                confirm-write <=> root.confirm-write;
+                service-text: root.service-text;
+                service-ok: root.service-ok;
+                service-installed: root.service-installed;
+                winfsp-ok: root.winfsp-ok;
+                install => { root.install(); }
+                get-winfsp => { root.get-winfsp(); }
+                rescan => { root.rescan(); }
+                open-drive(l) => { root.open-drive(l); }
+                eject(d, f) => { root.eject(d, f); }
+                cancel-eject => { root.cancel-eject(); }
+                remount(d) => { root.remount(d); }
+                set-writable(d, c, on) => { root.set-writable(d, c, on); }
+                unlock(d, c, i, pw) => { root.unlock(d, c, i, pw); }
+            }
+            if root.page == 1: ActivityPage {
+                vertical-stretch: 1;
+                rows: root.activity;
+                open-log => { root.open-log(); }
+            }
+            if root.page == 2: SettingsPage {
+                vertical-stretch: 1;
+                theme <=> root.theme;
+                language <=> root.language;
+                auto-open <=> root.auto-open;
+                show-system <=> root.show-system;
+                service-text: root.service-text;
+                service-installed: root.service-installed;
+                winfsp-ok: root.winfsp-ok;
+                winfsp-text: root.winfsp-text;
+                log-path: root.log-path;
+                working: root.working;
+                changed => { root.apply-theme(); root.settings-changed(); }
+                install => { root.install(); }
+                uninstall => { root.uninstall(); }
+                get-winfsp => { root.get-winfsp(); }
+                open-log => { root.open-log(); }
+            }
+            if root.page == 3: SupportPage {
+                vertical-stretch: 1;
+                donate: root.donate;
+                upstream: root.upstream;
+                open(u) => { root.open-url(u); }
+                copy(t) => { root.copy-value(t); }
+                copy-diagnostics => { root.copy-diagnostics(); }
+            }
+            if root.page == 4: AboutPage {
+                vertical-stretch: 1;
+                version: root.version;
+                service-version: root.service-version;
+                author: root.author;
+                author-links: root.author-links;
+                credits: root.credits;
+                open(u) => { root.open-url(u); }
+                copy(t) => { root.copy-value(t); }
+            }
+
+            if root.working || root.message != "": Rectangle {
+                border-radius: 8px;
+                background: root.working ? Palette.foreground.with-alpha(0.06) : (root.message-error ? #d6454530 : #2e9d5a30);
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 14px;
+                    spacing: 12px;
+                    if root.working: VerticalLayout {
+                        alignment: center;
+                        Spinner { width: 18px; height: 18px; indeterminate: true; }
+                    }
+                    if !root.working: Icon { width: 18px; text: root.message-error ? "\u{E783}" : "\u{E73E}"; }
+                    Text {
+                        text: root.working ? Tr.t("Đang xử lý…", "Working…", "正在处理…") : root.message;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    if !root.working: VerticalLayout {
+                        alignment: center;
+                        Button { text: Tr.t("Đóng", "Close", "关闭"); clicked => { root.message = ""; } }
+                    }
+                }
+            }
+        }
+    }
+}

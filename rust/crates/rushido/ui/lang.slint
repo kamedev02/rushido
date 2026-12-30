@@ -1,0 +1,8 @@
+// The texts of the window, in the three languages side by side: Tr.t("tiếng Việt", "English", "中文").
+export global Tr {
+    // 0 Vietnamese, 1 English, 2 Chinese (the order of apfs_core::lang::ALL)
+    in property <int> lang;
+    pure public function t(vi: string, en: string, zh: string) -> string {
+        return root.lang == 1 ? en : (root.lang == 2 ? zh : vi);
+    }
+}

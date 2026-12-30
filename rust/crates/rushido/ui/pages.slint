@@ -1,0 +1,251 @@
+// Activity, settings, support and about.
+import { Tr } from "lang.slint";
+import { Button, ComboBox, Palette, ScrollView, Switch } from "std-widgets.slint";
+import { Card, Icon, Muted, PageHeader, SectionTitle, SettingRow } from "widgets.slint";
+
+export struct LogRow { time: string, text: string }
+/// `url`: opened by the button; without one, `value` is copied.
+export struct LinkRow { name: string, value: string, url: string }
+
+export component ActivityPage inherits VerticalLayout {
+    in property <[LogRow]> rows;
+    callback open-log();
+    spacing: 16px;
+    PageHeader {
+        title: Tr.t("Hoạt động", "Activity", "活动");
+        subtitle: Tr.t("Những việc dịch vụ vừa làm, mới nhất ở trên.", "What the service did recently, newest first.", "服务最近执行的操作，最新的在最上面。");
+        Button { text: Tr.t("Mở file log", "Open log file", "打开日志文件"); clicked => { root.open-log(); } }
+    }
+    Card {
+        vertical-stretch: 1;
+        if root.rows.length == 0: Muted { text: Tr.t("Chưa có hoạt động nào.", "No activity yet.", "暂无活动。"); }
+        if root.rows.length > 0: sv := ScrollView {
+            VerticalLayout {
+                width: sv.visible-width;
+                padding: 14px;
+                spacing: 7px;
+                alignment: start;
+                for r in root.rows: HorizontalLayout {
+                    spacing: 14px;
+                    Muted { width: 56px; text: r.time; }
+                    Text { text: r.text; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
+                }
+            }
+        }
+    }
+}
+
+export component SettingsPage inherits VerticalLayout {
+    in-out property <int> theme;
+    in-out property <int> language;
+    in-out property <bool> auto-open;
+    in-out property <bool> show-system;
+    in property <string> service-text;
+    in property <bool> service-installed;
+    in property <bool> winfsp-ok;
+    in property <string> winfsp-text;
+    in property <string> log-path;
+    in property <bool> working;
+    property <bool> confirm-uninstall;
+    callback changed();
+    callback install();
+    callback uninstall();
+    callback get-winfsp();
+    callback open-log();
+    spacing: 16px;
+    PageHeader { title: Tr.t("Cấu hình", "Settings", "设置"); subtitle: Tr.t("Thay đổi được lưu ngay.", "Changes are saved at once.", "更改会立即保存。"); }
+    sv := ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            width: sv.visible-width;
+            padding-right: 12px;
+            spacing: 8px;
+            alignment: start;
+
+            SectionTitle { text: Tr.t("Giao diện", "Appearance", "外观"); }
+            SettingRow {
+                icon: "\u{E706}";
+                title: Tr.t("Chế độ sáng / tối", "Light / dark mode", "浅色/深色模式");
+                ComboBox {
+                    width: 150px;
+                    model: [Tr.t("Theo Windows", "Same as Windows", "跟随 Windows"), Tr.t("Sáng", "Light", "浅色"), Tr.t("Tối", "Dark", "深色")];
+                    current-index <=> root.theme;
+                    selected => { root.changed(); }
+                }
+            }
+            SettingRow {
+                icon: "\u{E774}";
+                title: Tr.t("Ngôn ngữ", "Language", "语言") + (Tr.lang == 1 ? "" : " (Language)");
+                ComboBox {
+                    width: 150px;
+                    model: [Tr.t("Theo Windows", "Same as Windows", "跟随 Windows"), "Tiếng Việt", "English", "简体中文"];
+                    current-index <=> root.language;
+                    selected => { root.changed(); }
+                }
+            }
+
+            Rectangle { height: 6px; }
+            SectionTitle { text: Tr.t("Ổ đĩa", "Disks", "磁盘"); }
+            SettingRow {
+                icon: "\u{E838}";
+                title: Tr.t("Tự mở Explorer khi ổ Mac vừa được gắn", "Open Explorer when a Mac disk is mounted", "装载 Mac 磁盘时自动打开资源管理器");
+                detail: Tr.t("Chỉ có tác dụng khi cửa sổ RuShido đang mở.", "Works only while the RuShido window is open.", "仅在 RuShido 窗口打开时有效。");
+                Switch { checked <=> root.auto-open; toggled => { root.changed(); } }
+            }
+            SettingRow {
+                icon: "\u{E7B3}";
+                title: Tr.t("Hiện volume hệ thống của macOS", "Show macOS system volumes", "显示 macOS 系统宗卷");
+                detail: Tr.t("Liệt kê cả Preboot, Recovery, VM… trong tab Ổ đĩa. Các volume này không được gắn thành ổ.", "Also list Preboot, Recovery, VM… in the Disks tab. These volumes do not get a drive letter.", "在“磁盘”页中同时列出 Preboot、Recovery、VM 等。这些宗卷不会装载为驱动器。");
+                Switch { checked <=> root.show-system; toggled => { root.changed(); } }
+            }
+
+            Rectangle { height: 6px; }
+            SectionTitle { text: Tr.t("Hệ thống", "System", "系统"); }
+            SettingRow {
+                icon: "\u{E9F5}";
+                title: Tr.t("Dịch vụ chạy nền", "Background service", "后台服务");
+                detail: root.service-text;
+                if !root.confirm-uninstall: Button {
+                    text: root.service-installed ? Tr.t("Cài lại", "Reinstall", "重新安装") : Tr.t("Cài đặt", "Install", "安装");
+                    enabled: !root.working && root.winfsp-ok;
+                    clicked => { root.install(); }
+                }
+                if root.service-installed && !root.confirm-uninstall: Button {
+                    text: Tr.t("Gỡ cài đặt", "Uninstall", "卸载");
+                    enabled: !root.working;
+                    clicked => { root.confirm-uninstall = true; }
+                }
+                if root.confirm-uninstall: Button {
+                    text: Tr.t("Xác nhận gỡ", "Confirm uninstall", "确认卸载");
+                    enabled: !root.working;
+                    clicked => { root.confirm-uninstall = false; root.uninstall(); }
+                }
+                if root.confirm-uninstall: Button { text: Tr.t("Thôi", "Cancel", "取消"); clicked => { root.confirm-uninstall = false; } }
+            }
+            SettingRow {
+                icon: "\u{E950}";
+                title: "WinFsp";
+                detail: root.winfsp-text;
+                Button { text: root.winfsp-ok ? Tr.t("Trang WinFsp", "WinFsp website", "WinFsp 网站") : Tr.t("Tải WinFsp", "Get WinFsp", "下载 WinFsp"); clicked => { root.get-winfsp(); } }
+            }
+            SettingRow {
+                icon: "\u{E8A5}";
+                title: Tr.t("File log", "Log file", "日志文件");
+                detail: root.log-path;
+                Button { text: Tr.t("Mở", "Open", "打开"); clicked => { root.open-log(); } }
+            }
+        }
+    }
+}
+
+component LinkLine inherits SettingRow {
+    in property <LinkRow> link;
+    callback open(string);
+    callback copy(string);
+    title: link.name;
+    detail: link.value;
+    icon: link.url != "" ? "\u{E71B}" : "\u{E8C8}";
+    Button {
+        text: link.url != "" ? Tr.t("Mở", "Open", "打开") : Tr.t("Sao chép", "Copy", "复制");
+        clicked => {
+            if (link.url != "") { root.open(link.url); } else { root.copy(link.value); }
+        }
+    }
+}
+
+export component SupportPage inherits VerticalLayout {
+    in property <[LinkRow]> donate;
+    in property <[LinkRow]> upstream;
+    callback open(string);
+    callback copy(string);
+    callback copy-diagnostics();
+    spacing: 16px;
+    PageHeader { title: Tr.t("Ủng hộ", "Support", "支持"); subtitle: Tr.t("RuShido miễn phí và mã nguồn mở. Mọi sự giúp đỡ đều quý.", "RuShido is free and open source. Every bit of help counts.", "RuShido 免费且开源。感谢您的每一份支持。"); }
+    sv := ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            width: sv.visible-width;
+            padding-right: 12px;
+            spacing: 8px;
+            alignment: start;
+            if root.donate.length > 0: SectionTitle { text: Tr.t("Mời tác giả một ly cà phê", "Buy the author a coffee", "请作者喝杯咖啡"); }
+            for l in root.donate: LinkLine {
+                link: l;
+                open(u) => { root.open(u); }
+                copy(t) => { root.copy(t); }
+            }
+            if root.donate.length > 0: Rectangle { height: 6px; }
+            SectionTitle { text: Tr.t("Giúp sửa lỗi", "Help fix problems", "协助修复问题"); }
+            SettingRow {
+                icon: "\u{EBE8}";
+                title: Tr.t("Thông tin chẩn đoán", "Diagnostic information", "诊断信息");
+                detail: Tr.t("Sao chép phiên bản, trạng thái và log gần nhất để gửi kèm khi báo lỗi. Có chứa tên ổ và tên volume của bạn.", "Copies the version, state and latest log lines to send with a bug report. It contains the names of your disks and volumes.", "复制版本、状态和最近的日志，以便在报告问题时附上。其中包含您的磁盘和宗卷名称。");
+                Button { text: Tr.t("Sao chép", "Copy", "复制"); clicked => { root.copy-diagnostics(); } }
+            }
+            Rectangle { height: 6px; }
+            SectionTitle { text: Tr.t("Ủng hộ các dự án nền tảng", "Support the projects behind RuShido", "支持 RuShido 所依赖的项目"); }
+            for l in root.upstream: LinkLine {
+                link: l;
+                open(u) => { root.open(u); }
+                copy(t) => { root.copy(t); }
+            }
+        }
+    }
+}
+
+export component AboutPage inherits VerticalLayout {
+    in property <string> version;
+    in property <string> service-version;
+    in property <string> author;
+    in property <[LinkRow]> author-links;
+    in property <[LinkRow]> credits;
+    callback open(string);
+    callback copy(string);
+    spacing: 16px;
+    HorizontalLayout {
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            Image { source: @image-url("../assets/icon.png"); width: 64px; height: 64px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text { text: "RuShido"; font-size: 24px; font-weight: 600; }
+            Muted { text: Tr.t("Phiên bản ", "Version ", "版本 ") + root.version; }
+            if root.service-version != "" && root.service-version != root.version: Muted {
+                text: Tr.t("Dịch vụ đang chạy bản ", "The running service is version ", "正在运行的服务版本为 ") + root.service-version + Tr.t(". Vào Cấu hình, bấm “Cài lại” để cập nhật.", ". Click “Reinstall” in Settings to update it.", "。请在“设置”中点击“重新安装”进行更新。");
+            }
+        }
+    }
+    sv := ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            width: sv.visible-width;
+            padding-right: 12px;
+            spacing: 8px;
+            alignment: start;
+            Text { text: Tr.t("Mở ổ đĩa Mac (APFS) trong Windows Explorer như ổ thường. Ổ luôn mở ở chế độ chỉ đọc; RuShido chỉ ghi lên ổ khi bạn cho phép (tính năng thử nghiệm).", "Opens Mac (APFS) disks in Windows Explorer like normal drives. Disks are always opened read-only; RuShido writes to a disk only when you allow it (experimental).", "在 Windows 资源管理器中像普通磁盘一样打开 Mac (APFS) 磁盘。磁盘始终以只读方式打开；只有经您允许，RuShido 才会写入磁盘（实验性功能）。"); wrap: word-wrap; }
+            Rectangle { height: 6px; }
+            SectionTitle { text: Tr.t("Tác giả", "Author", "作者"); }
+            SettingRow {
+                icon: "\u{E77B}";
+                title: root.author;
+                detail: Tr.t("Viết RuShido bằng Rust, dựa trên Hashido của Ersin Zorba.", "Wrote RuShido in Rust, based on Hashido by Ersin Zorba.", "使用 Rust 编写 RuShido，基于 Ersin Zorba 的 Hashido。");
+            }
+            for l in root.author-links: LinkLine {
+                link: l;
+                open(u) => { root.open(u); }
+                copy(t) => { root.copy(t); }
+            }
+            Rectangle { height: 6px; }
+            SectionTitle { text: Tr.t("Giấy phép và thành phần", "Licenses and components", "许可与组件"); }
+            for l in root.credits: LinkLine {
+                link: l;
+                open(u) => { root.open(u); }
+                copy(t) => { root.copy(t); }
+            }
+        }
+    }
+}

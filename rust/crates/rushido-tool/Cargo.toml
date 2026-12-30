@@ -1,0 +1,19 @@
+[package]
+name = "rushido-tool"
+description = "Test tool for RuShido, the Rust port of Hashido (APFS read, full check, write gate, write self-test)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "rushido-tool"
+path = "src/main.rs"
+
+[dependencies]
+apfs-core = { path = "../apfs-core" }
+sha2.workspace = true
+
+[lints]
+workspace = true

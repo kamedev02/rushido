@@ -1,0 +1,288 @@
+import { Tr } from "lang.slint";
+import { Button, LineEdit, Palette, ProgressIndicator, ScrollView, Spinner } from "std-widgets.slint";
+import { Card, Icon, Muted, PageHeader } from "widgets.slint";
+
+export struct VolumeRow {
+    disk: int, container: int, index: int, name: string, state: string, letter: string, detail: string,
+    // Share of the space in use (0–1) and its text; an empty text hides the bar (unknown)
+    used: float, space: string,
+}
+// A partition: state is "read-only", "switching" or "writable"; reason tells why writing is not on (may be empty)
+export struct ContainerRow { disk: int, index: int, state: string, text: string, reason: string }
+export struct DiskRow { id: int, label: string, ejected: bool, containers: [ContainerRow], volumes: [VolumeRow] }
+
+component WriteLine inherits VerticalLayout {
+    in property <ContainerRow> part;
+    in property <bool> working;
+    in property <bool> asking;
+    callback ask(bool);
+    callback set-writable(bool);
+    spacing: 10px;
+
+    Rectangle { height: 1px; background: Palette.foreground.with-alpha(0.1); }
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            width: 40px;
+            if part.state == "switching": HorizontalLayout {
+                alignment: center;
+                Spinner { width: 20px; height: 20px; indeterminate: true; }
+            }
+            if part.state != "switching": Icon { text: part.state == "writable" ? "\u{E70F}" : "\u{E72E}"; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Muted { text: part.text; }
+            if part.reason != "": Text { text: part.reason; wrap: word-wrap; color: #d9822b; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: part.state == "writable" ? Tr.t("Về chỉ đọc", "Back to read-only", "恢复只读") : (part.state == "switching" ? Tr.t("Dừng", "Stop", "停止") : Tr.t("Cho phép ghi", "Allow writing", "允许写入"));
+                enabled: !root.working && !root.asking;
+                clicked => {
+                    if (part.state == "read-only") { root.ask(true); } else { root.set-writable(false); }
+                }
+            }
+        }
+    }
+    if root.asking && part.state == "read-only": Rectangle {
+        border-radius: 6px;
+        background: #d9822b30;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+            Text {
+                text: Tr.t("Ghi lên APFS là tính năng thử nghiệm. Hãy sao lưu dữ liệu quan trọng trước khi bật, và luôn bấm “Gỡ ổ an toàn” trước khi rút ổ.\n\nRuShido sẽ tạm gỡ ổ khỏi Explorer, kiểm tra toàn bộ cấu trúc, rồi chỉ cho ghi khi không thấy lỗi.", "Writing to APFS is experimental. Back up important data before turning it on, and always click “Safely eject” before unplugging the disk.\n\nRuShido will take the disk out of Explorer for a while, check its whole structure, and allow writing only if no errors are found.", "写入 APFS 是实验性功能。启用前请备份重要数据，拔出磁盘前务必点击“安全弹出”。\n\nRuShido 会暂时从资源管理器中移除该磁盘并检查其全部结构，只有未发现错误时才允许写入。");
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Button { text: Tr.t("Thôi", "Cancel", "取消"); clicked => { root.ask(false); } }
+                Button { text: Tr.t("Kiểm tra và bật ghi", "Check and turn on writing", "检查并启用写入"); primary: true; enabled: !root.working; clicked => { root.set-writable(true); } }
+            }
+        }
+    }
+}
+
+component VolumeLine inherits HorizontalLayout {
+    in property <VolumeRow> vol;
+    in property <bool> working;
+    callback open(string);
+    callback unlock(int, int, int, string);
+    spacing: 12px;
+
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 40px;
+            height: 40px;
+            border-radius: 8px;
+            background: vol.state == "mounted" ? Palette.accent-background : Palette.foreground.with-alpha(0.08);
+            if vol.state == "mounted": Text {
+                text: vol.letter;
+                color: Palette.accent-foreground;
+                font-size: 15px;
+                font-weight: 700;
+            }
+            if vol.state != "mounted": Icon {
+                text: vol.state == "locked" ? "\u{E72E}" : (vol.state == "hidden" ? "\u{E713}" : (vol.state == "switching" ? "\u{E895}" : "\u{E7BA}"));
+            }
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 3px;
+        Text { text: vol.name; overflow: elide; font-weight: 600; }
+        Muted { text: vol.detail; }
+        if vol.space != "": HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                ProgressIndicator { progress: vol.used; }
+            }
+            Muted { text: vol.space; wrap: no-wrap; }
+        }
+    }
+    if vol.state == "mounted": VerticalLayout {
+        alignment: center;
+        Button { text: Tr.t("Mở", "Open", "打开"); primary: true; clicked => { root.open(vol.letter); } }
+    }
+    if vol.state == "locked": VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            spacing: 8px;
+            pw := LineEdit {
+                width: 150px;
+                input-type: password;
+                placeholder-text: Tr.t("Mật khẩu", "Password", "密码");
+                enabled: !root.working;
+                accepted => {
+                    if (pw.text != "") {
+                        root.unlock(vol.disk, vol.container, vol.index, pw.text);
+                        pw.text = "";
+                    }
+                }
+            }
+            Button {
+                text: Tr.t("Mở khóa", "Unlock", "解锁");
+                primary: true;
+                enabled: !root.working && pw.text != "";
+                clicked => { root.unlock(vol.disk, vol.container, vol.index, pw.text); pw.text = ""; }
+            }
+        }
+    }
+}
+
+export component DisksPage inherits VerticalLayout {
+    in property <[DiskRow]> disks;
+    in property <bool> reachable;
+    in property <bool> working;
+    in property <int> confirm-eject;
+    // Partition being asked about (disk * 100 + partition), -1 none
+    in-out property <int> confirm-write;
+    in property <string> service-text;
+    in property <bool> service-ok;
+    in property <bool> service-installed;
+    in property <bool> winfsp-ok;
+    callback install();
+    callback get-winfsp();
+    callback rescan();
+    callback open-drive(string);
+    callback eject(int, bool);
+    callback cancel-eject();
+    callback remount(int);
+    callback set-writable(int, int, bool);
+    callback unlock(int, int, int, string);
+    spacing: 16px;
+
+    PageHeader {
+        title: Tr.t("Ổ đĩa Mac", "Mac disks", "Mac 磁盘");
+        subtitle: Tr.t("Ổ APFS đang cắm vào máy, mở được trong Explorer như ổ thường. Mặc định chỉ đọc.", "APFS disks connected to this computer, open in Explorer like any other drive. Read-only by default.", "已连接到本机的 APFS 磁盘，可像普通磁盘一样在资源管理器中打开。默认只读。");
+        Button {
+            text: Tr.t("Quét lại", "Rescan", "重新扫描");
+            enabled: root.reachable && !root.working;
+            clicked => { root.rescan(); }
+        }
+    }
+
+    if !root.service-ok: Rectangle {
+        border-radius: 8px;
+        background: #d9822b30;
+        HorizontalLayout {
+            padding: 14px;
+            spacing: 12px;
+            Icon { width: 22px; text: "\u{E7BA}"; size: 18px; }
+            Text { text: root.service-text; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+            VerticalLayout {
+                alignment: center;
+                if !root.winfsp-ok: Button { text: Tr.t("Tải WinFsp", "Get WinFsp", "下载 WinFsp"); primary: true; clicked => { root.get-winfsp(); } }
+                if root.winfsp-ok: Button {
+                    text: root.service-installed ? Tr.t("Cài lại / khởi động", "Reinstall / start", "重新安装/启动") : Tr.t("Cài đặt dịch vụ", "Install service", "安装服务");
+                    primary: true;
+                    enabled: !root.working;
+                    clicked => { root.install(); }
+                }
+            }
+        }
+    }
+
+    if root.disks.length == 0: VerticalLayout {
+        vertical-stretch: 1;
+        alignment: center;
+        spacing: 10px;
+        Icon { text: "\u{E88E}"; size: 44px; opacity: 0.45; }
+        Text {
+            text: root.reachable ? Tr.t("Chưa thấy ổ APFS nào", "No APFS disks found", "未找到 APFS 磁盘") : Tr.t("Chưa xem được ổ đĩa", "Disks cannot be shown yet", "暂时无法显示磁盘");
+            font-size: 16px;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+        Muted {
+            text: root.reachable
+                ? Tr.t("Cắm ổ Mac (USB, box ổ cứng…) vào. Sau vài giây ổ sẽ hiện ở đây và trong Explorer.", "Plug in a Mac disk (USB, drive enclosure…). After a few seconds it appears here and in Explorer.", "插入 Mac 磁盘（USB、硬盘盒等）。几秒后它会显示在这里和资源管理器中。")
+                : Tr.t("RuShido chưa kết nối được với dịch vụ chạy nền.", "RuShido cannot reach the background service yet.", "RuShido 尚未连接到后台服务。");
+            horizontal-alignment: center;
+        }
+    }
+
+    if root.disks.length > 0: sv := ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            width: sv.visible-width;
+            padding-right: 12px;
+            spacing: 12px;
+            alignment: start;
+            for d in root.disks: Card {
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 14px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Icon { width: 22px; text: "\u{EDA2}"; size: 18px; }
+                        Text {
+                            text: d.label;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                        if !d.ejected: Button {
+                            text: Tr.t("Gỡ ổ an toàn", "Safely eject", "安全弹出");
+                            enabled: !root.working;
+                            clicked => { root.eject(d.id, false); }
+                        }
+                        if d.ejected: Button {
+                            text: Tr.t("Gắn lại", "Mount again", "重新装载");
+                            enabled: !root.working;
+                            clicked => { root.remount(d.id); }
+                        }
+                    }
+                    if root.confirm-eject == d.id: Rectangle {
+                        border-radius: 6px;
+                        background: #d9822b30;
+                        HorizontalLayout {
+                            padding: 12px;
+                            spacing: 8px;
+                            Text {
+                                text: Tr.t("Có file đang mở hoặc đang chép trên ổ này. Gỡ ngay sẽ làm dở việc chép; dữ liệu đã có trên ổ không bị ảnh hưởng.", "Files on this disk are open or being copied. Ejecting now interrupts the copy; data already on the disk is not affected.", "此磁盘上有文件正在打开或复制。立即弹出会中断复制；磁盘上已有的数据不受影响。");
+                                wrap: word-wrap;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Button { text: Tr.t("Vẫn gỡ", "Eject anyway", "仍然弹出"); clicked => { root.eject(d.id, true); } }
+                                    Button { text: Tr.t("Thôi", "Cancel", "取消"); clicked => { root.cancel-eject(); } }
+                                }
+                            }
+                        }
+                    }
+                    if d.ejected: Muted { text: Tr.t("Đã gỡ. Có thể rút ổ ra an toàn.", "Ejected. You can unplug the disk safely.", "已弹出，可以安全拔出磁盘。"); }
+                    if !d.ejected && d.volumes.length == 0: Muted { text: Tr.t("Không có volume nào mở được.", "No volume could be opened.", "没有可打开的宗卷。"); }
+                    for v in d.volumes: VolumeLine {
+                        vol: v;
+                        working: root.working;
+                        open(letter) => { root.open-drive(letter); }
+                        unlock(disk, c, i, pw) => { root.unlock(disk, c, i, pw); }
+                    }
+                    for c in d.containers: WriteLine {
+                        part: c;
+                        working: root.working;
+                        asking: root.confirm-write == c.disk * 100 + c.index;
+                        ask(on) => { root.confirm-write = on ? c.disk * 100 + c.index : -1; }
+                        set-writable(on) => { root.set-writable(c.disk, c.index, on); }
+                    }
+                }
+            }
+        }
+    }
+}

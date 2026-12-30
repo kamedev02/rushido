@@ -1,0 +1,16 @@
+# Build output
+/rust/target/
+/rust/dist/
+
+# Logs (they name the disks and volumes of the user)
+logs.txt
+*.log
+
+# Disk images
+*.img
+*.vhd
+*.dmg
+
+.vs/
+.vscode/
+.env
