@@ -1,9 +1,7 @@
-//! The checkpoint of the chosen container superblock: the mapping blocks in the descriptor ring and the ephemeral objects
-//! in the data ring. While reading, macOS's (and apfsck's) validity rules are checked; whatever breaks a rule is written to
-//! [`Checkpoint::problems`]. Rules: mapping blocks come right before the superblock, all carry the checkpoint's xid, only
-//! the last one is marked LAST; ephemeral objects lie in the data ring from data_index on, without gaps, in mapping order,
-//! and end exactly at data_next (they may wrap from the end of the ring to its start); every ephemeral object carries the
-//! checkpoint's xid.
+//! The checkpoint of the chosen container superblock: mapping blocks in the descriptor ring, ephemeral objects in the data
+//! ring. Deviations from the rules of macOS and apfsck go to [`Checkpoint::problems`]: mapping blocks come right before the
+//! superblock, only the last is marked LAST; objects follow in mapping order from data_index to data_next without gaps; all
+//! carry the checkpoint's xid.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -198,7 +196,7 @@ impl Checkpoint {
                 }
                 mapped += u64::from(m.size / bs);
                 // This checkpoint's ephemeral objects take exactly xp_data_len blocks: a mapping beyond that is corrupt
-                // before anything is read (1.9.1; an inflated ~400k mappings × 64 blocks used to read for minutes on USB)
+                // before anything is read (an inflated ~400k mappings × 64 blocks used to read for minutes on USB)
                 if mapped > u64::from(sb.xp_data_len) {
                     overflow = true;
                     break;

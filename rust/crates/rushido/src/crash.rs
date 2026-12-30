@@ -1,6 +1,4 @@
-//! Last words of a crashing process: a fatal exception (access violation, stack overflow, heap corruption…) or a panic is
-//! written to the log with the module and offset where it happened. The service has no console, so without this a crash
-//! only shows as "service started" again in the log.
+//! Writes a fatal exception or a panic to the log, with the module and offset where it happened.
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering};

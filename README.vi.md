@@ -23,14 +23,14 @@ không mở được: hãy tải về trên máy Mac trước.
 Cần Windows 10 hoặc 11 64-bit và [WinFsp](https://winfsp.dev/rel/).
 
 1. Cài WinFsp (file `.msi`).
-2. [Biên dịch](#biên-dịch) `rushido.exe` rồi mở lên.
+2. Tải file `.zip` ở trang [Releases](../../releases/latest), giải nén rồi mở `rushido.exe`. (Hoặc tự [biên dịch](#biên-dịch).)
 3. Bấm **Cài đặt dịch vụ**. Windows sẽ hỏi quyền quản trị.
 4. Cắm ổ Mac vào. Sau vài giây ổ sẽ hiện trong Explorer.
 
 `rushido --help` liệt kê các lệnh dùng trong cửa sổ dòng lệnh.
 
 ## Biên dịch
-Cần [Rust](https://rustup.rs) 1.85 trở lên và Visual Studio C++ build tools kèm Windows SDK.
+Cần [Rust](https://rustup.rs) 1.96 trở lên và Visual Studio C++ build tools kèm Windows SDK.
 
 ```
 cd rust

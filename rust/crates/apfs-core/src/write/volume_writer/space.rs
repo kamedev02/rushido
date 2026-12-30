@@ -1,12 +1,8 @@
-//! Space checks. Commit never changes durable data in place: every changed tree node, the volume superblock and the
-//! object map object want a NEW block at commit; blocks released in this transaction stay quarantined until commit (not
-//! free). A commit that cannot make these allocations faults the session (changes since the last save are lost). So
-//! every changing operation asks in its CHECK phase:
-//! `free ≥ reserve + commit bound (with this operation) + new data blocks` — otherwise DiskFull with nothing changed.
-//! The reserve has three tiers ([`Room`]): data writes leave the full reserve ([`VolumeHandle::reserve_blocks`]; for
-//! macOS's own work); operations that only grow metadata (create, rename, times, sparse extension) leave only a small
-//! deletion reserve; operations that free space (delete, truncate) may use the whole reserve — their commit must still
-//! fit. So on a disk full of data files can still be created and renamed, and deleting always frees space.
+//! Space checks. A commit needs a NEW block for everything it changes, and blocks released in this transaction are not free
+//! yet; one that runs out of space loses the changes. So every operation checks first, or fails with DiskFull:
+//! `free ≥ reserve + commit bound (with this operation) + new data blocks`.
+//! The reserve has three tiers ([`Room`]): data writes leave all of it, operations that only grow metadata leave a small part,
+//! and those that free space may use it all, so deleting works on a full disk.
 
 use std::ops::Add;
 
@@ -18,10 +14,8 @@ use crate::util::bin;
 use crate::volume::records::JType;
 use crate::write::records;
 
-/// The metadata an operation may add to the commit (goes to `MutableBTree::growth`). In the fs tree: at most the leaves
-/// it touches (every record may be in its own leaf), at most the leaves an added or grown record goes into, the number
-/// of consecutive key ranges whose first key may change (an object's records — inode, attributes, extents — are
-/// consecutive) and the added bytes. The same in the extentref tree (fixed-size keys: no ranges).
+/// The metadata an operation may add to the commit (for `MutableBTree::growth`), in the fs tree and the extentref tree: leaves
+/// touched, leaves with added or grown records, key ranges whose first key may change, bytes added.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct OpCost {
     pub fs_touch: u64,
@@ -75,9 +69,7 @@ pub(super) enum Room {
     Release,
 }
 
-// Record sizes (bytes; key + value + table-of-contents entry, generous): extent 16 + 24 + 8, physical extent 8 + 20 + 8,
-// object map 16 + 16 + 4. Records carrying a name (inode NAME field, directory entry; name at most 255 bytes UTF-8) at
-// most ~1 KiB.
+// Record sizes in bytes (key + value + table-of-contents entry), rounded up; a record with a name takes at most ~1 KiB
 pub(super) const EXTENT_RECORD_BYTES: u64 = 56;
 pub(super) const PHYS_RECORD_BYTES: u64 = 40;
 pub(super) const NAMED_RECORD_BYTES: u64 = 1024;
@@ -116,14 +108,11 @@ pub(super) struct Overlapped {
     pub partial_phys: u64,
 }
 
-// Delete + put with the same key (remaining part, merged neighbour): when the key is a leaf's first record the separator
-// moves and the record goes into the PREVIOUS leaf — that leaf changes too and may be full. So every such record counts
-// one more leaf and one insertion.
+// Putting a leaf's first record back moves it into the PREVIOUS leaf, which may be full: such a record counts one more leaf
+// and one insertion
 
-/// Writing blocks [first, last) to new blocks in `runs` runs. fs: the crossing extents (their left part put back with the
-/// same key), two neighbours that may merge, a hole, inode and dstream_id (two ranges: inode and stream id), the file's
-/// `mergeable_pairs` adjacent extent pairs not merged before (the merge loop walks the whole list). Extentref: every run's
-/// record and its merge with the adjacent left record, the records of released blocks.
+/// Writing blocks [first, last) to new blocks in `runs` runs. fs: the crossed extents, two neighbours that may merge, a hole,
+/// inode and dstream_id, and the file's `mergeable_pairs`. Extentref: a record per run and those of the released blocks.
 pub(super) fn write_cost(runs: u64, o: Overlapped, mergeable_pairs: u64) -> OpCost {
     OpCost::new(
         2 * o.extents + 6 + 2 * mergeable_pairs,
@@ -145,10 +134,8 @@ pub(super) fn mergeable_pairs(exts: &[Ext]) -> u64 {
 }
 
 impl VolumeWriter {
-    /// Upper bound of the blocks this volume allocates from the main device at commit; with `acting` the operation `c`
-    /// counts as done. Allocations ([`VolumeWriter::flush`]): every changed node of the extentref and fs trees, the
-    /// object map's changed nodes and its new object, the volume superblock. `clean`: as if no node were changed (right
-    /// after a commit).
+    /// Upper bound of the blocks this volume allocates at commit: changed nodes of the three trees, the object map object and the
+    /// volume superblock. `acting`: with the operation `c`; `clean`: as if no node were changed.
     pub(crate) fn commit_need(&self, c: OpCost, acting: bool, clean: bool) -> u64 {
         if !self.dirty && !acting {
             return 0; // only a changed volume is flushed
@@ -158,10 +145,8 @@ impl VolumeWriter {
         let fs_nodes = if clean { 0 } else { fs.dirty_count() } + fs_touched + fs_created;
         let (ext_touched, ext_created) = self.ext_ref.growth(c.ext_touch, c.ext_grow, 0, c.ext_bytes, clean);
         let ext = if clean { 0 } else { self.ext_ref.dirty_count() } + ext_touched + ext_created;
-        // Object map (relocate/remove): every written fs node renews its record (delete + add with the same id: when the
-        // record is a leaf's first, the separator moves and it goes into the PREVIOUS leaf — at most once per leaf),
-        // every node leaving the tree deletes its record (counted in fs: changed or touched), every new node adds one —
-        // new ids are the largest and go into the last leaf
+        // Object map: every written fs node renews its record (possibly moving to the previous leaf), every removed node deletes
+        // one, every new node adds one in the last leaf
         let records = fs_nodes + if clean { 0 } else { fs.deleted_oids().len() as u64 };
         let inserts_created = if clean { 0 } else { fs.created_count() };
         drop(fs);
@@ -192,9 +177,8 @@ impl VolumeHandle<'_> {
         }
     }
 
-    /// The reserve metadata-only operations leave: the clean (post-commit) bound of deleting an ordinary file, at least
-    /// 1 MiB, at most half the full reserve. Metadata operations can use most of the reserve, but a deletion always fits
-    /// once the metadata share is gone (the way to free space never closes).
+    /// The reserve that metadata-only operations leave: enough to delete an ordinary file, at least 1 MiB, at most half the full
+    /// reserve.
     fn metadata_reserve(&self) -> u64 {
         let mib = 1024 * 1024 / self.bs();
         let own = self.w.commit_need(TYPICAL_DELETE_COST, true, true);
@@ -214,10 +198,8 @@ impl VolumeHandle<'_> {
         Ok(())
     }
 
-    /// In the check phase: the operation (`cost`) and `data_blocks` new data blocks must fit in the free space together
-    /// with the `room` reserve and the commit bound; otherwise DiskFull with nothing changed. `credit`: blocks (allocated
-    /// in this transaction) the operation frees right before it allocates. A nested call (Delete inside Rename) is not
-    /// checked: the outer operation's check covers it.
+    /// Check phase: `cost` and `data_blocks` must fit next to the `room` reserve and the commit bound, or DiskFull. `credit`: blocks
+    /// the operation frees right before it allocates. A nested call is covered by the outer one.
     pub(super) fn ensure_space(&mut self, room: Room, cost: OpCost, data_blocks: u64, credit: u64) -> Result<()> {
         if self.w.mutation_depth > 0 {
             return Ok(());
@@ -234,9 +216,7 @@ impl VolumeHandle<'_> {
 
     // ---- Operation costs (in the check phase, nothing changes) ----
 
-    /// Truncation: cut extents are deleted or shortened (the shortened put back with the same key), the inode's sparse
-    /// field may grow; physical records are released. Touched leaves are counted from their keys (a file's extents are
-    /// consecutive).
+    /// Truncation: extents are deleted or shortened, the inode's sparse field may grow, physical records are released.
     pub(super) fn truncate_cost(&mut self, id: u64, stream_id: u64, exts: &[Ext], new_blocks: u64) -> Result<OpCost> {
         let mut fs_keys = vec![records::key(id, JType::Inode, 0), records::key(stream_id, JType::DstreamId, 0)];
         let mut ext_keys = Vec::new();
@@ -312,9 +292,8 @@ impl VolumeHandle<'_> {
         Ok(o)
     }
 
-    /// The new data blocks and the upper bound of runs for writing [first, last): every block except those allocated in
-    /// this transaction (written in place) goes to a new block; allocation restarts in every unbroken stretch (between
-    /// in-place blocks) and the space manager splits each stretch by its free runs (`SpacemanWriter::count_runs`).
+    /// The new data blocks for writing [first, last), all but those allocated in this transaction, and an upper bound of their
+    /// runs.
     pub(super) fn new_blocks_plan(&mut self, exts: &[Ext], first: u64, last: u64) -> Result<(u64, u64)> {
         let (mut blocks, mut segments, mut pos) = (0u64, 0u64, first);
         let mut in_segment = false;
@@ -359,10 +338,8 @@ impl VolumeHandle<'_> {
         Ok((blocks, runs + segments))
     }
 
-    /// Deleting an entry: directory entry, parent folder; for the last link the inode, its attributes (with their
-    /// streams), sibling records and maps, dstream_id and its own stream (a clone only drops the count); with other
-    /// links the sibling record and the primary name. Touched leaves are counted from the keys of the records to delete;
-    /// deleting adds no record (only on a primary link whose name changes).
+    /// Deleting an entry: directory entry and parent folder; with the last link also the inode, attributes, sibling records and
+    /// streams; else the sibling record and the primary name.
     pub(super) fn delete_cost(&mut self, parent_id: u64, drec_key: &[u8], id: u64, target: &records::InodeRecord) -> Result<OpCost> {
         let mut fs_keys =
             vec![drec_key.to_vec(), records::key(parent_id, JType::Inode, 0), records::key(id, JType::Inode, 0)];
@@ -414,9 +391,7 @@ impl VolumeHandle<'_> {
 
     // ---- Free space reported to Explorer, and preallocation ----
 
-    /// Data that can be written to a new file now (bytes): free space minus the reserve, the commit bound (if a file is
-    /// created and written in one run) and the same growth once more (nodes that change while writing goes on). Explorer
-    /// compares it with the file size before copying.
+    /// What can be written to a new file now (bytes); Explorer compares it with the file size before copying.
     pub fn available_bytes(&self) -> u64 {
         let cost = create_cost() + write_cost(1, Overlapped::default(), 0);
         let now = self.s.commit_need_with(self.w.commit_need(OpCost::default(), false, false));
@@ -426,9 +401,8 @@ impl VolumeHandle<'_> {
         if free > want { (free - want) * self.bs() } else { 0 }
     }
 
-    /// Preallocation of a file about to be created (or rewritten from scratch: `replacing`): whether `allocation_size`
-    /// bytes of data fit. The unshared blocks of a rewritten file count (freed at the next commit once cut). Nothing
-    /// changes; DiskFull when it does not fit. An estimate (one run, like [`available_bytes`](Self::available_bytes)).
+    /// Whether `allocation_size` bytes fit in a file about to be created, or rewritten (`replacing`: its own blocks count as free).
+    /// An estimate; nothing changes.
     pub fn ensure_new_file_room(&mut self, allocation_size: u64, replacing: Option<u64>) -> Result<()> {
         if allocation_size == 0 {
             return Ok(());
@@ -449,9 +423,8 @@ impl VolumeHandle<'_> {
         self.ensure_space(Room::Data, create_cost() + write_cost(1, Overlapped::default(), 0), blocks, released)
     }
 
-    /// Preallocation (WinFsp allocation size): whether the not-yet-backed blocks of [0, `allocation_size`) of the file
-    /// would fit if written now (one-run estimate). Nothing is allocated or changed (APFS has no preallocation);
-    /// DiskFull when it does not fit — Explorer stops the copy before it starts instead of half way.
+    /// Whether the missing blocks of [0, `allocation_size`) would fit, so that Explorer stops a copy before it starts. An estimate;
+    /// nothing is allocated.
     pub fn ensure_allocation_room(&mut self, id: u64, allocation_size: u64) -> Result<()> {
         let ino = self.require_writable_file(id)?;
         self.require_within_max_size(allocation_size)?;

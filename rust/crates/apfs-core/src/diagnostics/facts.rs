@@ -111,9 +111,8 @@ fn version(s: &str, len: usize, min_parts: usize, max_parts: usize) -> bool {
     (min_parts..=max_parts).contains(&parts.len()) && parts.iter().all(|p| digits(p, 1, len))
 }
 
-/// macOS: "apfs_kext (2313.41.1)", "newfs_apfs (…)", "hfs_convert (…)"; this program: "apfs-for-windows 1.2.0". Any
-/// other form (e.g. third-party ids that may carry free text) stays out of the report. The worker schema applies the
-/// same pattern: `^([a-z_]{1,24} \([0-9]{1,5}(\.[0-9]{1,5}){0,4}\)|apfs-for-windows [0-9]{1,3}(\.[0-9]{1,3}){1,3})$`.
+/// macOS ("apfs_kext (2313.41.1)", "newfs_apfs (…)", "hfs_convert (…)") or this program ("apfs-for-windows 1.2.0"). Other forms
+/// may carry free text and stay out of reports.
 pub fn is_known_writer(id: &str) -> bool {
     if let Some(v) = id.strip_prefix("apfs-for-windows ") {
         return version(v, 3, 2, 4);

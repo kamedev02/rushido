@@ -1,15 +1,10 @@
-//! Physical disk (`\\.\PhysicalDriveN`). The disk is opened with GENERIC_READ ONLY: through this handle writing to the disk
-//! is impossible at the kernel level. Reads are sector aligned (raw disk reads need an aligned offset, length and buffer).
+//! Physical disk (`\\.\PhysicalDriveN`), opened with GENERIC_READ ONLY. Reads are sector aligned.
 //!
-//! As in the C# version (`Apfs.Windows/RawDiskDevice.cs`, `OverlappedIo.cs`):
-//! - the disk queries (length, sector size, model) go through a SEPARATE synchronous handle, opened only for them; the
-//!   read handle carries reads and nothing else;
-//! - every read is one overlapped request for the whole aligned range (up to [`MAX_CHUNK`]), and a read that hangs (a
-//!   dying USB bridge) is cancelled after [`READ_TIMEOUT`] instead of blocking a thread forever;
-//! - whether the disk is still there is asked by opening its path (no I/O to a busy disk).
-//!
-//! In addition: the read handle is closed after a pause ([`RawDiskDevice::close_if_idle`]) so that Windows can eject the
-//! disk, and a read that fails drops the handle it used — a USB disk that was reset by Windows only answers on a new one.
+//! - Disk queries go through a SEPARATE synchronous handle.
+//! - A read is one overlapped request of up to [`MAX_CHUNK`], cancelled after [`READ_TIMEOUT`] (a dying USB bridge).
+//! - Whether the disk is still there is asked by opening its path, without I/O.
+//! - The read handle is closed after a pause ([`RawDiskDevice::close_if_idle`]) so that Windows can eject the disk, and dropped
+//!   after a failed read: a USB disk reset by Windows only answers on a new one.
 
 use std::ffi::c_void;
 use std::sync::{Arc, Mutex};
@@ -35,7 +30,7 @@ const STORAGE_ACCESS_ALIGNMENT_PROPERTY: u32 = 6;
 /// The largest single ReadFile (the file system's read-ahead asks for 4 MiB at a time: one request).
 pub(crate) const MAX_CHUNK: usize = 4 << 20;
 
-/// A read that takes longer is cancelled and fails (the disk stopped answering). Same as the C# version.
+/// A read that takes longer is cancelled and fails (the disk stopped answering).
 pub const READ_TIMEOUT: Duration = Duration::from_secs(30);
 /// After a cancel: how long the kernel gets to give the buffer back.
 const CANCEL_GRACE_MS: u32 = 5000;
@@ -68,9 +63,8 @@ impl Drop for Handle {
     }
 }
 
-/// The read handle: open while in use, closed after a pause so that Windows can eject the disk while nothing is read
-/// from it (an open handle makes "Safely Remove" fail with "device in use"). Each request holds its own reference, so
-/// dropping the handle here never closes it under a running request.
+/// The read handle, closed after a pause so that Windows can eject the disk. Each request holds its own reference: dropping it
+/// here never closes it under a running one.
 struct Slot {
     handle: Option<Arc<Handle>>,
     last_use: Instant,
@@ -160,7 +154,7 @@ pub(crate) fn query_length(handle: &Handle) -> Option<u64> {
     ioctl(handle, IOCTL_DISK_GET_LENGTH_INFO, &[], &mut len).filter(|&n| n >= 8).map(|_| u64::from_le_bytes(len))
 }
 
-/// Logical sector size (1.9.1): drive geometry first, then the access alignment property, else 512. Reads on a 4Kn disk
+/// Logical sector size: drive geometry first, then the access alignment property, else 512. Reads on a 4Kn disk
 /// must be 4096-aligned.
 pub(crate) fn query_sector_size(handle: &Handle) -> u32 {
     let known = |v: u32| matches!(v, 512 | 1024 | 2048 | 4096).then_some(v);

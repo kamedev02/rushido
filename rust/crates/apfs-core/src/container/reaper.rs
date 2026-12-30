@@ -1,12 +1,6 @@
-//! The container's reaper (nx_reaper_phys) and reap list (nx_reap_list_phys). macOS deletes a volume or snapshot piece by
-//! piece through the reaper; when done it leaves the list object empty in place. Two states count as idle (what apfsck's
-//! parse_reaper accepts, plus our own safety conditions):
-//! * no list: head, tail, list count and the object being reaped are 0;
-//! * a single empty list: object 0, CONTINUE clear, completed + 1 = next, not tied to a volume, head = tail, list count 1;
-//!   the list is in the checkpoint, of type NX_REAP_LIST, next/flags/count 0, first/last 0xFFFFFFFF,
-//!   max = (block − 64) / 40. Its body (old entries, free) is not checked; the writer carries the list over as is.
-//!
-//! Any other state is busy or corrupt ([`ReaperState::problem`]): the full check reports an error and the write gate closes.
+//! The container's reaper (nx_reaper_phys) and reap list (nx_reap_list_phys), through which macOS deletes volumes and
+//! snapshots piece by piece. Idle means no list, or a single empty one (as apfsck's parse_reaper accepts). Any other state is
+//! a [`ReaperState::problem`]: an error in the full check, and no writing.
 
 use super::checkpoint::{Checkpoint, CheckpointMapping};
 use super::constants::*;
@@ -82,9 +76,8 @@ impl ReaperState {
         Ok(Self { raw: r, lists, problem })
     }
 
-    /// Ephemeral objects the writer does not rewrite at commit. The writer writes only: the reaper, its list, the space
-    /// manager and the free-queue tree nodes (subtype SPACEMAN_FREE_QUEUE; emptied nodes drop on purpose). Any other type
-    /// would silently vanish at commit; such a container is not written.
+    /// Ephemeral objects that the writer would drop at commit: it writes only the reaper, its list, the space manager and the
+    /// free-queue nodes. Such a container is not written.
     pub fn not_rewritten_by_writer(&self, cp: &Checkpoint, sb: &NxSuperblock) -> Vec<CheckpointMapping> {
         cp.mappings
             .iter()

@@ -1,10 +1,7 @@
-//! A volume's write side. The file-system tree (virtual), the volume object map (physical) and the extent-reference tree
-//! (physical) are changed in memory; [`VolumeWriter::flush`] runs the copy-on-write chain at commit: extentref → fs tree
-//! nodes (to new blocks; omap records updated) → omap tree → omap object → volume superblock (to a new block; the
-//! container omap is updated). The volume block counter (apfs_fs_alloc_count) is updated on every allocation/release; the
-//! volume superblock itself is not counted (same rule as apfsck).
+//! A volume's write side. Its trees are changed in memory; [`VolumeWriter::flush`] writes them at commit, copy-on-write:
+//! extentref → fs tree nodes → omap tree → omap object → volume superblock.
 //!
-//! Public operations live on [`VolumeHandle`], which borrows the session core and the writer together.
+//! Public operations live on [`VolumeHandle`], which borrows the session core and the writer.
 
 mod data;
 mod namespace;
@@ -49,9 +46,8 @@ pub fn now_ns() -> i64 {
     (d.as_nanos() / 100 * 100) as i64
 }
 
-/// APFS name rules: not empty, not "." / "..", no "/" or NUL, at most 255 bytes of UTF-8. Characters of the escape range
-/// for invalid UTF-8 bytes are not written either: the reader uses that range to show invalid Mac names; writing the same
-/// character would mix the two up.
+/// APFS name rules: not empty, not "." / "..", no "/" or NUL, at most 255 bytes of UTF-8, and no character of the range that
+/// shows invalid UTF-8 bytes.
 pub fn validate_name(name: &str) -> Result<()> {
     if name.is_empty() || name == "." || name == ".." {
         return Err(ApfsError::new(ErrorCode::InvalidArgument, t!("VolWriter.InvalidName")));
@@ -244,9 +240,7 @@ impl VolumeWriter {
         lock(&self.fs)
     }
 
-    /// The session's current view: every reader feature (name lookup, compressed files, symlinks, attributes) works on
-    /// the session's in-memory tree. Data blocks are read from the device (those written in this transaction are already
-    /// there).
+    /// The session's current view: the reader working on the in-memory tree.
     pub(crate) fn view(&mut self, s: &SessionCore) -> Result<Arc<ApfsVolume>> {
         if let Some(v) = &self.view {
             return Ok(v.clone());
@@ -498,12 +492,9 @@ impl<'a> VolumeHandle<'a> {
 
     // ---- Changing operations have two phases ----
 
-    /// The SECOND phase of a changing operation. Every public changing operation first runs only READING checks (name,
-    /// existence, type, read-only content, free space…): an error there changed nothing and the session goes on ("disk
-    /// full", "name exists", "not found" are ordinary errors). The change happens inside this: ANY error here may have
-    /// left the in-memory volume half changed and the next commit would write it → the session faults (the existing
-    /// "drop without saving" path; the disk stays at the last commit). A nested call (Delete inside Rename) joins the
-    /// outer phase: only the outermost reports the fault, with the first error. No change starts on a faulted session.
+    /// The SECOND phase of a changing operation. The first only reads: its errors ("disk full", "name exists") changed nothing. ANY
+    /// error in here may leave the volume half changed in memory, so the session faults and the disk stays at the last commit. A
+    /// nested call joins the outer phase.
     fn mutate<T>(&mut self, change: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
         self.s.throw_if_faulted()?;
         let outermost = self.w.mutation_depth == 0;

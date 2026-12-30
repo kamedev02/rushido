@@ -1,8 +1,6 @@
-//! The key chain of APFS software encryption (Apple File System Reference, "Encryption"): the container keybag
-//! (nx_keylocker; AES-XTS with the container UUID) → the volume's VEK record and where its keybag is; the volume keybag
-//! (AES-XTS with the volume UUID) → user/recovery key KEK records and the password hint.
-//! Password → PBKDF2-HMAC-SHA256 → unwraps the KEK (RFC 3394) → the KEK unwraps the VEK → the VEK decrypts the volume
-//! (AES-XTS-128).
+//! The key chain of APFS software encryption (Apple File System Reference, "Encryption"):
+//! container keybag (AES-XTS, container UUID) → VEK record and the volume keybag (AES-XTS, volume UUID) → KEK records and hint.
+//! Password → PBKDF2-HMAC-SHA256 → KEK (RFC 3394) → VEK → volume data (AES-XTS-128).
 
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
@@ -32,9 +30,7 @@ const MAX_KEYBAG_BLOCKS: u64 = 16;
 /// FileVault data volume 2, external disk volumes 1); 16 = ×8 headroom.
 pub const MAX_UNLOCK_RECORDS: usize = 16;
 
-/// Upper bound of the total PBKDF2 iterations of all KEK records in one unlock (= two full records at the per-record
-/// bound). 10^8 ≈ 10 s here → worst case ≈ 20 s: fits the tray's 60 s unlock request together with the service's retry
-/// wait. Real Mac volumes: 1 record, 100 000 iterations.
+/// Bound of the PBKDF2 iterations of all KEK records in one unlock, about 20 s. Real Mac volumes: 1 record, 100 000 iterations.
 pub const MAX_TOTAL_ITERATIONS: u64 = 200_000_000;
 
 const MAX_ITERATIONS: u64 = 100_000_000;
@@ -323,7 +319,7 @@ impl std::fmt::Debug for VolumeKey {
 }
 
 /// An unlocked volume's decryptor (AES-XTS-128 with the VEK); its encryptor in a write session. [`release`](Self::release)
-/// drops the AES keys derived from the VEK (1.9.1): after it, encrypted nodes and data can no longer be read.
+/// drops the AES keys derived from the VEK: after it, encrypted nodes and data can no longer be read.
 pub struct VolumeCrypto {
     xts: RwLock<Option<AesXts>>,
     units_per_block: u64,

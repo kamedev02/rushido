@@ -1,4 +1,4 @@
-//! Error type (port of `ApfsException`). Messages are plain, non-technical, localised text.
+//! Error type. Messages are plain, non-technical, localised text.
 
 use std::fmt;
 
@@ -27,7 +27,7 @@ pub enum ErrorCode {
     /// The name cannot be written on this drive (a character from the escape range of invalid Mac names). An ordinary
     /// error: the driver says "file name invalid" (STATUS_OBJECT_NAME_INVALID), no notification.
     InvalidName,
-    /// A broken internal invariant (C#'s InvalidOperationException / ArgumentException): a bug, not a damaged disk.
+    /// A broken internal invariant: a bug, not a damaged disk.
     Internal,
 }
 
@@ -122,7 +122,7 @@ impl ApfsError {
         s
     }
 
-    /// The detail, or the code's name when there is none (as the C# `e.Detail ?? e.Code.ToString()`).
+    /// The detail, or the code's name when there is none.
     pub fn detail_or_code(&self) -> String {
         self.detail.clone().unwrap_or_else(|| self.code.to_string())
     }

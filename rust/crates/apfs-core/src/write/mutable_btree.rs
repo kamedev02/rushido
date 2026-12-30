@@ -1,13 +1,9 @@
-//! A modifiable B-tree. Nodes are loaded as needed and changed in memory; they reach the disk only at the end of a
-//! transaction through [`MutableBTree::flush_physical`], [`MutableBTree::flush_virtual`] or
-//! [`MutableBTree::flush_ephemeral`] (copy-on-write: no node is changed in place). Rules (same as apfsck): a non-leaf node
-//! is never empty; a key in an index node is its child's first key; the summary on the root (record count, node count,
-//! longest key/value) is always right.
+//! A modifiable B-tree. Nodes are changed in memory and reach the disk, copy-on-write, through
+//! [`MutableBTree::flush_physical`], [`MutableBTree::flush_virtual`] or [`MutableBTree::flush_ephemeral`]. Rules (as in apfsck): a
+//! non-leaf node is never empty, an index key is its child's first key, the summary on the root is right.
 //!
-//! In a physical tree a changed node changes all its ancestors up to the root (their ids are block addresses); in
-//! virtual and ephemeral trees ids are stable and only the changed node is rewritten.
-//!
-//! Nodes live in an arena; a node's identity is its index (C# compared object references). The root is always index 0.
+//! In a physical tree a changed node changes all its ancestors; in the others ids are stable. A node's identity is its index
+//! in the arena; the root is index 0.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -139,21 +135,15 @@ impl MutableBTree {
         Ok(leaves.len() as u64)
     }
 
-    /// If a transaction adds, changes or removes records in at most `touch_leaves` leaves of this tree — added or grown
-    /// records go into at most `grow_leaves` leaves, `inserted_bytes` bytes in total; at most `ranges` consecutive key
-    /// ranges whose first key may change (variable-size keys only; 0 for fixed-size keys) — by how much at most does the
-    /// number of changed nodes grow: clean nodes that will change and new nodes. An EXACT upper bound that ignores how full
-    /// the nodes are:
-    /// * A record operation changes the nodes of a single root-to-leaf path → at most `levels` clean nodes per leaf.
-    /// * A leaf overflows only with added/grown records: every leaf that takes records may already be full (one split),
-    ///   each further split needs at least a quarter node of new bytes — except for the part that carries a big record
-    ///   (macOS's 3–4 KB xattr): it may stay nearly full; there each small record causes at most one split, and added
-    ///   records are counted in the leaf share.
-    /// * A node on an upper level overflows with the new separator of a split below or the grown separator of a child
-    ///   whose first key changed. In a range at most two nodes change their first key: splits on level l ≤ those on
-    ///   l-1 + 2 × ranges. The root may grow once.
+    /// Upper bound, whatever the fill of the nodes, for the growth of the number of changed nodes by a transaction that changes
+    /// records in `touch_leaves` leaves, adds or grows some in `grow_leaves` leaves (`inserted_bytes` in all) and may change the
+    /// first key of `ranges` consecutive key ranges (0 for fixed-size keys):
+    /// * a record operation changes one root-to-leaf path: `levels` clean nodes per leaf;
+    /// * each leaf that takes records may split once, each further split needs a quarter node of new bytes (the part with a big
+    ///   record stays nearly full, but its splits are covered by the leaf share);
+    /// * splits on level l ≤ those on l-1 + 2 × ranges (separators that grew), and the root may grow once.
     ///
-    /// `clean`: as if there were no changed nodes (the state right after a commit).
+    /// `clean`: as if no node were changed (right after a commit).
     pub fn growth(&self, touch_leaves: u64, grow_leaves: u64, ranges: u64, inserted_bytes: u64, clean: bool) -> (u64, u64) {
         if touch_leaves == 0 && inserted_bytes == 0 {
             return (0, 0);
@@ -182,9 +172,8 @@ impl MutableBTree {
         self.nodes.len() - self.free_slots.len()
     }
 
-    /// Lets go of every node but the root; they are loaded again as needed. Only while the WHOLE tree is clean (nothing
-    /// changed, removed or waiting to be written): every parent then holds its children's ids as they are on disk and
-    /// nothing is lost. Otherwise nothing happens. Returns whether nodes were dropped.
+    /// Lets go of every node but the root; they are loaded again as needed. Does nothing unless the WHOLE tree is clean. Returns
+    /// whether nodes were dropped.
     pub fn drop_clean_nodes(&mut self) -> bool {
         let root = &self.nodes[ROOT];
         if root.is_leaf() || root.dirty || !self.dirty_nodes.is_empty() || !self.deleted_oids.is_empty() || !self.created_oids.is_empty() {
@@ -463,12 +452,9 @@ impl MutableBTree {
         }
     }
 
-    /// Record indices where the new nodes of an overflowing (non-root) node start. When both halves fit, a single cut
-    /// near the middle ([`split_point`]). Otherwise — next to a big record (macOS's 3–4 KB inline xattr) the halves fall
-    /// unevenly — records are packed greedily left to right: each part takes as many records as fit (fewest parts for
-    /// sorted records). Adding one record to a fitting node (or growing one) gives at most three parts — left of the
-    /// record, the record, right of it — and three only when the record is larger than about half a node: the
-    /// [`growth`](MutableBTree::growth) bound holds (every quarter node of added bytes counts one split).
+    /// Record indices where the new nodes of an overflowing (non-root) node start: one cut near the middle ([`split_point`]) when
+    /// both halves fit, else records are packed greedily left to right. One added record gives at most three parts, and three only
+    /// when it is larger than about half a node, so the [`growth`](MutableBTree::growth) bound holds.
     fn split_cuts(&self, node: usize) -> Result<Vec<usize>> {
         let n = &self.nodes[node];
         let half = split_point(n);

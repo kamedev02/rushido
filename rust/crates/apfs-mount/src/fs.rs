@@ -1,7 +1,5 @@
-//! A read-only APFS volume served to Windows through WinFsp (port of `Apfs.Mount/ApfsFileSystem.cs`).
-//!
-//! Every modifying operation answers STATUS_MEDIA_WRITE_PROTECTED; the volume is also flagged read-only to the kernel
-//! (ReadOnlyVolume) and its security descriptor grants nobody write access.
+//! A read-only APFS volume served to Windows through WinFsp. Every modifying operation answers STATUS_MEDIA_WRITE_PROTECTED,
+//! and the volume is flagged read-only to the kernel.
 
 use std::cmp::Ordering;
 use std::ffi::c_void;

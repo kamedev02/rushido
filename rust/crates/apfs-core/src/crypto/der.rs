@@ -17,11 +17,6 @@ impl<'a> Der<'a> {
         Self { data, pos: 0 }
     }
 
-    #[allow(dead_code)]
-    pub fn at_end(&self) -> bool {
-        self.pos >= self.data.len()
-    }
-
     /// Reads the next element; corrupt-data error when its tag is not `tag`.
     pub fn read(&mut self, tag: u8) -> Result<&'a [u8]> {
         let d = self.data;
@@ -52,12 +47,6 @@ impl<'a> Der<'a> {
         let v = &d[self.pos..self.pos + len];
         self.pos += len;
         Ok(v)
-    }
-
-    /// Reads when the tag matches, otherwise `None` (optional fields).
-    #[allow(dead_code)]
-    pub fn try_read(&mut self, tag: u8) -> Result<Option<&'a [u8]>> {
-        if self.pos < self.data.len() && self.data[self.pos] == tag { self.read(tag).map(Some) } else { Ok(None) }
     }
 
     /// Big-endian unsigned integer.

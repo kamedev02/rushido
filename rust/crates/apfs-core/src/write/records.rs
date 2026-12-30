@@ -264,7 +264,6 @@ impl InodeRecord {
             Some(i) => self.xfields[i] = f,
             None => self.xfields.push(f),
         }
-        // Stable sort, like C#'s List.Sort on distinct types
         self.xfields.sort_by_key(|x| x.ty);
     }
 

@@ -19,9 +19,7 @@ pub struct ApfsPartition {
     pub length: u64,
     pub index: u32,
     pub description: String,
-    /// Overlaps a NON-APFS entry of the GPT (1.9.1): a corrupt table. The partition is not hidden (it must not be cut off
-    /// from the user's data) and opens read-only; it is never opened for writing (the writer could write into the other
-    /// partition's data).
+    /// Overlaps a NON-APFS entry of the GPT: a corrupt table. It opens read-only and is never written.
     pub overlaps_other: bool,
 }
 
@@ -118,10 +116,8 @@ pub fn find_apfs_partitions(device: &dyn BlockDevice) -> Result<Vec<ApfsPartitio
     Ok(vec![])
 }
 
-/// Identity of the device's APFS containers: partition position/size + SHA-256 of the first 4 KiB (block 0) of each.
-/// While mounted, only the write session's close writes block 0 (macOS is not attached); the service calls this after it
-/// releases the disk and refreshes the identity when it mounts again. It changes when another program formats the disk or
-/// writes an image over it (even a backup with the same UUID). Empty when there is no APFS.
+/// Identity of the device's APFS containers: position, size and SHA-256 of block 0. It changes when another program formats
+/// the disk or writes an image over it. Empty when there is no APFS.
 pub fn fingerprint(device: &dyn BlockDevice) -> Result<String> {
     let mut s = String::new();
     for p in find_apfs_partitions(device)? {
@@ -178,13 +174,9 @@ fn try_read(device: &dyn BlockDevice, offset: u64, buf: &mut [u8], read_error: &
     }
 }
 
-/// Validates the GPT like Windows/macOS: header size, header CRC, its own position, the usable range (FirstUsable ≥ 2),
-/// the place of the entry table (primary: before FirstUsable; backup: between LastUsable and the backup header) and its
-/// CRC. When the primary header is valid the backup is never looked at. When the primary is invalid, unreadable or
-/// unsigned (in that last case only with a protective MBR; the caller checks) the backup header is used (the primary's
-/// AlternateLBA when inside the disk, else the last sector); `None` if neither works. `problem` is set only when a GPT
-/// signature was seen. LastUsable vs. the disk end is deliberately NOT checked (a truncated image must still open); entries
-/// beyond the disk are skipped by `parse_entries`.
+/// Validates the GPT header, its position and range, and the entry table with its CRC; when the primary one is not valid the
+/// backup is used. `problem` is set only when a GPT signature was seen. LastUsable is deliberately not compared with the end
+/// of the disk: a truncated image must still open.
 fn parse_gpt(
     device: &dyn BlockDevice,
     primary: Option<&[u8]>,
@@ -329,7 +321,7 @@ fn parse_entries(device: &dyn BlockDevice, header: &[u8], table: &[u8], sector: 
             continue;
         }
         // An entry overlapping an earlier APFS entry (a copy or partly on top) is skipped, only the first is taken: the same
-        // container must not become two partitions allocating from one space manager in two write sessions (1.8.1)
+        // container must not become two partitions allocating from one space manager in two write sessions
         if taken.iter().any(|t| first <= t.1 && t.0 <= last) {
             continue;
         }

@@ -1,8 +1,7 @@
-//! A physical disk opened for WRITING (port of `Apfs.Windows/RawDiskWriter.cs`). It can only be created with the write
-//! gate's grant; the read path ([`crate::RawDiskDevice`]) keeps its read-only handle.
+//! A physical disk opened for WRITING; needs the write gate's grant.
 //!
-//! Every read and write is limited in time (a hung USB bridge is cancelled); a failed write is NOT tried again here: the
-//! write session treats it as a device failure and stops, and the disk keeps its last committed state (copy-on-write).
+//! Requests are limited in time. A failed write is NOT tried again: the write session stops and the disk keeps its last
+//! committed state.
 
 use std::collections::HashSet;
 use std::os::windows::io::AsRawHandle;

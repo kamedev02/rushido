@@ -1,7 +1,5 @@
-//! Minimal hand-written binding of the WinFsp user-mode API (winfsp/winfsp.h, winfsp/fsctl.h, WinFsp 2.x).
-//!
-//! The DLL is loaded at run time from WinFsp's install folder (registry `HKLM\SOFTWARE\WOW6432Node\WinFsp\InstallDir`), like
-//! winfsp.net does: the program starts (and can tell the user to install WinFsp) even where WinFsp is missing.
+//! Minimal binding of the WinFsp user-mode API. The DLL is loaded at run time from WinFsp's install folder, so the program can
+//! start and ask for WinFsp where it is missing.
 
 use std::ffi::c_void;
 use std::sync::OnceLock;

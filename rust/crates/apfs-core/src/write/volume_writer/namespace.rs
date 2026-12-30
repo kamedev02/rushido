@@ -1,11 +1,8 @@
 //! Delete, rename/move and attributes. apfsck's rules:
-//! * Every inode carries its name (NAME field) and parent folder; for a single-link file they must match the directory
-//!   entry.
-//! * For a hard-linked file every link has a sibling record (SiblingLink: inode+sibling → parent+name) and a sibling map
-//!   (SiblingMap: sibling → inode); the directory entry carries a SIBLING_ID field. The primary link is the smallest
-//!   sibling id; the inode's name/parent are its. The number of sibling records equals the link count (a single link may
-//!   or may not have one).
-//! * A shared data stream (clone; dstream refcnt > 1): deleting only drops the count.
+//! * An inode carries its name and parent folder, equal to its directory entry.
+//! * Every hard link has a sibling record and a sibling map, and its directory entry a SIBLING_ID field; the smallest id is the
+//!   primary link and gives the inode's name and parent.
+//! * Deleting a file with a shared data stream (clone) only drops the count.
 
 use super::space::{INODE_ONLY_COST, RENAME_COST, Room};
 use super::{UF_HIDDEN, VolumeHandle, now_ns, validate_name};
@@ -243,9 +240,8 @@ impl VolumeHandle<'_> {
 
     // ---- Rename / move ----
 
-    /// Moves the entry to a new folder/name. When the target exists: with `replace` and compatible types (file→file,
-    /// empty folder→folder) it is deleted first; otherwise AlreadyExists. A case change of the same item (on an
-    /// insensitive volume) is free. A folder cannot be moved below itself.
+    /// Moves the entry to a new folder/name. An existing target is deleted first with `replace` and compatible types, otherwise
+    /// AlreadyExists. A folder cannot be moved below itself.
     pub fn rename(&mut self, src_parent_id: u64, src_name: &str, dst_parent_id: u64, dst_name: &str, replace: bool) -> Result<()> {
         validate_name(dst_name)?;
         let src_parent = self.require_directory(src_parent_id)?;
@@ -258,9 +254,7 @@ impl VolumeHandle<'_> {
             .ok_or_else(|| ApfsError::corrupt(t!("VolWriter.EntryInodeMissing", de.name.as_str())))?;
 
         if ino.is_directory() {
-            // The target's parent chain reaches the virtual parent in at most folder count + 2 steps (root, special
-            // folder; not in the counter); more is a loop: on a volume with a corrupt parent_id the walk used to spin
-            // forever holding the session lock
+            // A longer parent chain than the number of folders is a loop (corrupt parent ids)
             let limit = bin::u64(&self.w.apsb, 192)? + 2;
             let mut steps = 0u64;
             let mut p = dst_parent_id;

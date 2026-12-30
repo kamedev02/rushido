@@ -1,9 +1,6 @@
-//! Localised texts (port of `CoreText` + `Languages`).
-//!
-//! `user` texts are shown to people and exist in every interface language; `tech` texts (log details, command line, check
-//! output) exist only in English and Turkish. Values use the .NET composite format (`{0}`, `{1:x8}`, `{0,-11}`, `{2:N1}`…),
-//! so the translated resources could be moved over unchanged. Lookup never fails: a key missing in the current language
-//! falls back to English, then to the key itself; a malformed format string yields the raw text and the arguments.
+//! Localised texts of the core. `user` texts exist in every interface language, `tech` texts (details, command line, check
+//! output) only in English and Turkish. Values use the .NET composite format (`{0}`, `{1:x8}`, `{0,-11}`, `{2:N1}`…). A missing
+//! key falls back to English, then to the key itself.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;

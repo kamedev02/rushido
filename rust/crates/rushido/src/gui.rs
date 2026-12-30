@@ -1,6 +1,5 @@
-//! The window (Slint, laid out in `ui/*.slint`), with tabs for the APFS disks (open in Explorer, unlock an encrypted
-//! volume, remove the drives before unplugging), the recent activity, the settings, support and about. It talks to the
-//! service through the pipe (`ipc`); installing and removing the service run this program again with administrator rights.
+//! The window (Slint, laid out in `ui/*.slint`). It talks to the service through the pipe (`ipc`); installing and removing the
+//! service run this program again with administrator rights.
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};

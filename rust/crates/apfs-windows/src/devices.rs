@@ -1,10 +1,8 @@
-//! Device notifications and ejecting a disk (port of `Apfs.Service/DeviceNotifications.cs` and
-//! `Apfs.Windows/DiskEjector.cs`).
+//! Device notifications and ejecting a disk.
 //!
-//! - [`watch_disk_interfaces`]: a disk arrived or left (the service scans then instead of polling the disks).
-//! - [`watch_handle`]: Windows asks whether the disk behind an open handle may be removed ("Safely Remove Hardware",
-//!   Explorer's Eject). The callback answers: release the handle and allow, or refuse (files are open).
-//! - [`eject`]: "Safely remove" of the disk's removable device (the USB storage device), after the drives were removed.
+//! - [`watch_disk_interfaces`]: a disk arrived or left.
+//! - [`watch_handle`]: Windows asks whether the disk behind an open handle may be removed; the callback allows or refuses.
+//! - [`eject`]: "Safely remove" of the disk's removable device.
 
 use std::ffi::c_void;
 

@@ -23,10 +23,8 @@ use crate::io::BlockDevice;
 use crate::t;
 use crate::util::{bin, fletcher64};
 
-/// The largest descriptor ring (blocks) the candidate scan and the free-space read trust. Real rings are small (Mac
-/// measurement: 8 blocks at 512 MB, 280–292 blocks at 64 GB–16 TB): ×28 headroom. Beyond it, opening uses block 0 only
-/// (with a warning) and free space comes from the volume counters. Up to 1.8.1 it was 1 000 000 (very long reads on a
-/// corrupt disk).
+/// The largest descriptor ring (blocks) that is read. Real ones have 8–292 blocks; a larger value means a corrupt disk, which
+/// is opened from block 0 only.
 const MAX_DESC_RING_BLOCKS: u32 = 8192;
 
 /// The most bytes the candidate scan may read (with a large block size the ring bound shrinks below this too).
@@ -153,9 +151,8 @@ impl ApfsContainer {
         bin::uuid(&self.reader.read_object(loc.paddr, TYPE_FS, oid, None)?, 240)
     }
 
-    /// Free space in the container (bytes). The space manager's counter is read first: it is the value macOS shows and it
-    /// is not encrypted. When it cannot be read, it is computed from the sum of the usage counters of every volume
-    /// superblock (fs_alloc_count; also unencrypted). Correct even while an encrypted volume is locked.
+    /// Free space in the container (bytes): the space manager's counter, or else computed from the volumes' usage counters. Neither
+    /// is encrypted.
     pub fn free_bytes(&self) -> Result<u64> {
         Ok(self.free_info()?.0)
     }
@@ -197,11 +194,8 @@ impl ApfsContainer {
         Ok((free, t!("Container.FreeSourceVolumeCounters")))
     }
 
-    /// The space manager is an ephemeral object; its place is in the chosen checkpoint's mapping blocks
-    /// (checkpoint_map_phys_t → cpm_oid == nx_spaceman_oid → cpm_paddr). sm_dev[SD_MAIN].sm_free_count = offset 72.
-    /// The ring's size and length come from disk: the ring must be ≤ MAX_DESC_RING_BLOCKS blocks and inside the container,
-    /// the length ≤ MAX_DESC_LEN; otherwise `None` (volume counters). Without this a large disk with a corrupt block 0 made
-    /// the whole device be scanned in 4 KiB reads (1.8.1; a real Mac disk: 280 blocks, length 2).
+    /// Free blocks from the space manager, found through the checkpoint's mapping blocks. `None` (volume counters are used) when
+    /// the ring's size on disk is not plausible.
     fn try_read_spaceman_free_blocks(&self) -> Result<Option<u64>> {
         let sb = &self.superblock;
         let ring = sb.xp_desc_blocks & !XP_DESC_BLOCKS_NON_CONTIGUOUS;
@@ -257,10 +251,8 @@ impl ApfsContainer {
     }
 }
 
-/// Only this container's candidates remain (1.9.1): block 0's nx_uuid when block 0 is valid, otherwise the UUID shared by
-/// most candidates (ties: the highest xid). The ring may hold superblocks of another UUID (a reformatted disk, a copied
-/// area); with a higher xid they used to be chosen and another container's checkpoint opened. Skipping one newer than ours
-/// is warned about (the gate refuses); older ones silently (formatting leftovers are common).
+/// Keeps only this container's candidates: block 0's UUID, or else the most common one (ties: the highest xid). The ring may
+/// hold superblocks from before a reformat. A skipped one that is newer than ours gives a warning, so the gate refuses.
 fn keep_own_container(candidates: &mut Vec<NxSuperblock>, block0_uuid: Option<Uuid>, warnings: &mut Vec<String>) {
     if candidates.is_empty() {
         return;
@@ -297,11 +289,8 @@ fn keep_own_container(candidates: &mut Vec<NxSuperblock>, block0_uuid: Option<Uu
     }
 }
 
-/// Superblock candidates in the descriptor ring. The ring is read in large consecutive chunks (one I/O per chunk); when a
-/// chunk cannot be read its blocks are tried one by one. Reading one by one retries an I/O error once; if it still fails
-/// the block is skipped and a WARNING is added (1.9.1: a transient USB error used to skip the newest superblock silently
-/// and mount the disk with a stale checkpoint; the warning makes opening for writing refuse, the service logs it). Corrupt
-/// blocks or blocks of another type are skipped silently.
+/// Superblock candidates in the descriptor ring, read in large chunks, or block by block when a chunk fails. A block that
+/// stays unreadable gives a WARNING (it might be the newest superblock), which keeps the disk read-only.
 fn scan_candidates(
     device: &dyn BlockDevice,
     reader: &ObjectReader,

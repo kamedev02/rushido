@@ -1,9 +1,7 @@
-//! Read-only APFS B-tree (btree_node_phys_t). Reads both physical (omap) and virtual (fs-tree) trees.
+//! Read-only APFS B-tree (btree_node_phys_t), physical (omap) and virtual (fs tree).
 //!
-//! Safety: the node level drops by exactly one on every descent (no cycle possible) and the depth is at most 16. A scan
-//! never descends into the same node (physical address) twice: a shared child (DAG) is corrupt data — otherwise every
-//! pointer walks the child again and a single lookup grows exponentially with ~1000 pointers per level (1.8.1). Keys of the
-//! same oid with different xids spreading over several children is legitimate; descending into the same NODE twice is not.
+//! The level drops by one on every descent, so there are no cycles. A scan refuses to enter the same node twice: on a
+//! corrupt disk a shared child would make one lookup grow exponentially.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -115,10 +113,9 @@ impl BTree {
         &self.reader
     }
 
-    /// Ordered scan. `compare` tells, for a key, whether it is below the range (`Less`), in it (`Equal`) or above it
-    /// (`Greater`); it must look only at the key's sort prefix (an error — e.g. a key too short to compare — ends the scan). `f` gets each record in the range (key, value) and may stop
-    /// the scan. With `include_ghosts`, records without a value (the space manager's free queue stores one-block extents
-    /// like this) are passed with an empty value; otherwise they are skipped.
+    /// Ordered scan. `compare` tells whether a key is below the range (`Less`), in it (`Equal`) or above it (`Greater`), from
+    /// its sort prefix only; its error ends the scan. `f` gets each record in the range and may stop the scan. With
+    /// `include_ghosts`, records without a value (one-block extents of the free queue) are passed with an empty value.
     pub fn scan(
         &self,
         compare: &dyn Fn(&[u8]) -> Result<Ordering>,
@@ -347,10 +344,8 @@ pub enum KeyOrderProblem {
 /// Comparison of two keys in tree order.
 pub type KeyComparison<'a> = &'a dyn Fn(&[u8], &[u8]) -> Ordering;
 
-/// Key order (1.9.1; apfsck btree.c parse_subtree): keys seen in a depth-first walk never decrease, strictly increase in a
-/// leaf (no repeats), and the first key of every non-root node equals the separator above it (the index node key). The
-/// reader's binary/ordered search and the writer's insert position rely on this order: in a badly ordered leaf a record
-/// silently looks "missing".
+/// Key order (apfsck parse_subtree): keys never decrease in a depth-first walk, strictly increase in a leaf, and a node's
+/// first key equals its separator above. Searches and inserts rely on it.
 pub struct KeyOrderCheck<'a> {
     compare: KeyComparison<'a>,
     last: Option<Vec<u8>>,

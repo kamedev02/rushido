@@ -7,7 +7,7 @@ version = "1.9.1"
 edition = "2024"
 authors = ["Ersin Zorba"]
 license = "GPL-3.0-only"
-rust-version = "1.85"
+rust-version = "1.96"
 
 [workspace.dependencies]
 serde_json = "1"

@@ -1,6 +1,5 @@
-//! B-tree key orders (the same rules as apfsck's keycmp). Records must sit in the tree in this order; a wrong order breaks
-//! lookups and makes the disk look corrupt. Keys too short to hold a field compare as if it were zero (the full check's
-//! order check compares every key on disk, corrupt ones included).
+//! B-tree key orders (apfsck's keycmp). Keys too short to hold a field compare as if it were zero: the full check compares
+//! corrupt keys too.
 
 use std::cmp::Ordering;
 
@@ -39,9 +38,8 @@ pub fn extent_ref(a: &[u8], b: &[u8]) -> Ordering {
 
 const ID_MASK: u64 = 0x0FFF_FFFF_FFFF_FFFF;
 
-/// File-system tree: (object id, type, type-specific number, name). Number: the name hash of a hashed directory entry
-/// (length bits masked), the logical offset of an extent, the sibling id of a sibling link; name: directory entry and
-/// attribute name (byte by byte).
+/// File-system tree: (object id, type, number, name). Number: name hash of a directory entry, offset of an extent, sibling id
+/// of a sibling link; name: of a directory entry or attribute, byte by byte.
 pub fn fs(a: &[u8], b: &[u8]) -> Ordering {
     let (ha, hb) = (le64(a, 0), le64(b, 0));
     (ha & ID_MASK)

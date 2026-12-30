@@ -85,10 +85,8 @@ impl ObjectReader {
         Ok(buf)
     }
 
-    /// Reads these blocks in the order of the disk, neighbours together, and keeps them in memory for the reads to come (at
-    /// most `max_blocks` in all): a full check visits its blocks in tree order, one jump of the disk's head each, which
-    /// takes hours on a hard disk. Nothing is validated here; addresses outside the disk and unreadable places are left to
-    /// the real read. `progress` gets the share done (0–1).
+    /// Reads these blocks in disk order and keeps at most `max_blocks` in memory for later reads: in tree order a hard disk would
+    /// seek for each one. Nothing is validated here, unreadable places are left to the real read. `progress` gets 0–1.
     pub fn prefetch(&self, mut wanted: Vec<u64>, max_blocks: usize, progress: &mut dyn FnMut(f32)) -> Result<()> {
         let bs = u64::from(self.block_size);
         wanted.sort_unstable();

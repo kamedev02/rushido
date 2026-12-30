@@ -22,14 +22,14 @@
 需要 64 位 Windows 10 或 11 以及 [WinFsp](https://winfsp.dev/rel/)。
 
 1. 安装 WinFsp（`.msi` 文件）。
-2. [编译](#编译) `rushido.exe` 并打开。
+2. 从 [Releases](../../releases/latest) 下载 `.zip`，解压后打开 `rushido.exe`。（也可以自行[编译](#编译)。）
 3. 点击**安装服务**。Windows 会请求管理员权限。
 4. 插入 Mac 磁盘。几秒后它会显示在资源管理器中。
 
 `rushido --help` 会列出命令行命令。
 
 ## 编译
-需要 [Rust](https://rustup.rs) 1.85 或更高版本，以及包含 Windows SDK 的 Visual Studio C++ 生成工具。
+需要 [Rust](https://rustup.rs) 1.96 或更高版本，以及包含 Windows SDK 的 Visual Studio C++ 生成工具。
 
 ```
 cd rust

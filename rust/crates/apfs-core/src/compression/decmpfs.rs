@@ -1,8 +1,6 @@
-//! macOS file system compression (decmpfs). A compressed file's data is in the "com.apple.decmpfs" attribute: a 16-byte
-//! header ('cmpf', type, decoded size) and, for small files, the compressed data itself. For large files the data is in
-//! the "com.apple.ResourceFork" attribute, in blocks that each decode to 64 KiB.
-//! Types: 1 and 9 uncompressed, 3/4 zlib, 7/8 LZVN, 10 uncompressed (resource fork), 11/12 LZFSE. Odd types (and 1) are
-//! stored in the attribute, even ones in the resource fork.
+//! macOS file system compression (decmpfs). The "com.apple.decmpfs" attribute holds a 16-byte header and, for small files,
+//! the data; large files keep it in "com.apple.ResourceFork", in blocks that decode to 64 KiB each.
+//! Types: 1, 9 and 10 uncompressed, 3/4 zlib, 7/8 LZVN, 11/12 LZFSE. Odd: in the attribute, even: in the resource fork.
 
 use std::sync::Arc;
 
@@ -106,9 +104,8 @@ pub fn decode_inline(h: Header, attr: &[u8]) -> Result<Vec<u8>> {
     Ok(data)
 }
 
-/// The most bytes `src` can decode to with [`decode_chunk`] (only an upper bound; decoding still needs the full size).
-/// Data marked uncompressed: its own size; deflate at most 1032:1 (258 bytes per 2 bits); LZVN at most 271 bytes per 2-byte
-/// op; LZFSE block headers tell their decoded sizes (summed without decoding).
+/// Upper bound of what `src` can decode to with [`decode_chunk`]: deflate at most 1032:1, LZVN 271 bytes per 2-byte op, LZFSE
+/// from its block headers.
 pub fn inline_capacity(ty: u32, src: &[u8], size: u64) -> u64 {
     let n = src.len() as u64;
     if n == 0 {

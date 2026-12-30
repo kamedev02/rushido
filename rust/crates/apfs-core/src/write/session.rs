@@ -1,16 +1,12 @@
-//! A write session on a container. Opened only with the write gate's grant; not opened when the disk changed since the
-//! grant (another xid). Changes accumulate in transactions and become durable with [`WriteSession::commit`]. Commit order:
-//! 1. new physical objects (tree nodes, internal-pool bitmap/CIB copies) + ephemeral objects (in the data ring, AFTER the
-//!    current checkpoint's objects) + checkpoint map → **barrier**;
-//! 2. the new container superblock (in the descriptor ring) → **barrier**;
-//! 3. the block-0 copy only when the session closes ([`WriteSession::close`]) → **barrier**.
+//! A write session on a container, opened only with the write gate's grant and an unchanged disk. Changes become durable with
+//! [`WriteSession::commit`], in this order:
+//! 1. new physical and ephemeral objects and the checkpoint map → **barrier**;
+//! 2. the new container superblock → **barrier**;
+//! 3. the block-0 copy, only in [`WriteSession::close`] → **barrier**.
 //!
-//! No step changes a block the current (durable) checkpoint points to; when writing stops half way the disk opens with
-//! the old checkpoint.
+//! No step changes a block of the current checkpoint: when writing stops half way the disk opens with it.
 //!
-//! Rust layout: the session's shared state lives in [`SessionCore`]; volume writers are separate and act through a
-//! [`VolumeHandle`] that borrows both (C# had the session and its writers point at each other). The session is not
-//! thread-safe: drivers sharing it wrap it in a mutex (C#'s `SyncRoot`).
+//! Shared state is in [`SessionCore`]; volume writers act through a [`VolumeHandle`] that borrows both. Not thread-safe.
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -179,10 +175,8 @@ impl SessionCore {
         }
     }
 
-    /// Upper bound of the blocks commit allocates from the main device: the changed volumes' allocations and the
-    /// container object map (every written volume deletes and re-adds its record; a new omap object). `own`: the acting
-    /// volume's need (0 when it would not be written). The space manager's copies go to the internal pool and the
-    /// ephemeral objects to the checkpoint ring (they do not eat the main device's free space).
+    /// Upper bound of the blocks a commit allocates from the main device: the changed volumes and the container object map.
+    /// `own`: the acting volume's need. Space manager copies and ephemeral objects have their own places.
     pub(crate) fn commit_need_with(&self, own: u64) -> u64 {
         let (mut need, mut volumes) = self.others_need;
         if own > 0 {
@@ -204,18 +198,15 @@ impl SessionCore {
         own + touched + created + 1
     }
 
-    /// Allocates at most `max_blocks` consecutive blocks for `owner`'s file data; in this transaction only that volume
-    /// may write them through [`write_data`](Self::write_data). When the last commit could not be verified it is verified
-    /// first.
+    /// Allocates at most `max_blocks` consecutive blocks for `owner`'s file data, which only that volume may write in this
+    /// transaction.
     pub(crate) fn allocate_data(&mut self, owner: u64, max_blocks: u64, reserve: u64) -> Result<(u64, u64)> {
         self.ensure_last_commit_verified()?;
         self.spaceman.allocate(max_blocks, reserve, Some(owner))
     }
 
-    /// When the last commit's checkpoint could not be read back because of a device error, the blocks that commit
-    /// released now count as free; if the checkpoint was actually written badly the disk opens from the one before, and
-    /// writing over those blocks would damage it. So before any new block is allocated the checkpoint is read again:
-    /// valid → go on; unreadable or invalid → IoError (nothing more is written to the device).
+    /// When the last commit's checkpoint could not be read back, the disk may still open from the one before, whose blocks now
+    /// count as free. So it is read again before any block is allocated; if that fails nothing more is written.
     fn ensure_last_commit_verified(&mut self) -> Result<()> {
         match self.try_verify_last_commit()? {
             None => Ok(()),
@@ -245,11 +236,9 @@ impl SessionCore {
         Ok(None)
     }
 
-    /// Writes `owner`'s file data right away. Only blocks allocated in this transaction for THAT volume's data
-    /// ([`allocate_data`](Self::allocate_data)) may be written: no durable checkpoint points to them and they are not
-    /// another volume's or a metadata block; anything else is a programming error. An encrypted volume's data is written
-    /// ONLY encrypted (`crypto_id` = the first block's crypto_id, never 0 there); plain data never reaches an encrypted
-    /// volume's block.
+    /// Writes `owner`'s file data right away, only to blocks allocated in this transaction for THAT volume's data
+    /// ([`allocate_data`](Self::allocate_data)). An encrypted volume's data is written ONLY encrypted (`crypto_id` = the first
+    /// block's, never 0).
     pub(crate) fn write_data(
         &mut self,
         owner: u64,
@@ -454,11 +443,8 @@ impl WriteSession {
         (need, count)
     }
 
-    /// The writer of the container's `index`-th volume. An encrypted volume needs its unlocked `key` (the writer takes a
-    /// copy); ignored for an unencrypted volume. A volume's writer can be opened only BEFORE the session's FIRST commit:
-    /// its view is built on the container read from disk when the session opened, and commits may reuse that container's
-    /// old blocks (a volume opened later would read stale/garbage). In a multi-volume session open every volume to be
-    /// written up front.
+    /// The writer of the container's `index`-th volume (`key`: for an encrypted one). It must be opened BEFORE the session's FIRST
+    /// commit: later its view would read blocks that commits have reused.
     pub fn volume(&mut self, index: usize, key: Option<&VolumeKey>) -> Result<VolumeHandle<'_>> {
         let oid = *self.core.sb.fs_oids.get(index).ok_or_else(|| ApfsError::code_only(ErrorCode::NotFound))?;
         let i = match self.volumes.iter().position(|v| v.oid() == oid) {
@@ -673,11 +659,8 @@ impl WriteSession {
         core.device.write(sb_paddr * bs64, &nx)?;
         core.device.flush()?;
 
-        // ---- adopt the new state ----
-        // The superblock passed the barrier: the commit is durable. Failing to READ the device from here on does not
-        // fault the session (it goes to the log); an INVALID checkpoint read back means the device does not keep what it
-        // was given: fault (that commit cannot be trusted and the next commit would reuse blocks the old checkpoint
-        // released).
+        // The commit is durable now. Failing to READ from here on is only logged; an INVALID checkpoint read back is a fault:
+        // the next commit would reuse blocks of the old checkpoint.
         core.sb = NxSuperblock::parse(&nx, sb_paddr)?;
         core.nx = nx;
         core.begin_transaction()?;
@@ -697,10 +680,8 @@ impl WriteSession {
         Ok(())
     }
 
-    /// Checks that nobody else wrote to the container since this session's last commit: the superblock this session wrote
-    /// (or opened) is still there byte for byte, and neither the descriptor ring nor block 0 holds a newer valid one. A
-    /// disk that was used on a Mac while this computer slept fails here: the session faults, so nothing is written over
-    /// the other side's data. A read error changes nothing (the caller tries again later).
+    /// Checks that nobody else (a Mac, while this computer slept) wrote to the container since the last commit: our superblock is
+    /// unchanged and there is no newer one. Otherwise the session faults. A read error changes nothing.
     pub fn verify_unchanged(&mut self) -> Result<()> {
         self.core.throw_if_faulted()?;
         let core = &mut self.core;
@@ -730,9 +711,7 @@ impl WriteSession {
             return Ok(());
         }
         self.core.throw_if_faulted()?;
-        // Nothing changed since the last commit: nothing to save, only block 0 goes to the device. An unverified last
-        // commit is only re-read; if it still cannot be verified block 0 is not written (macOS scans the checkpoints
-        // itself at the next mount).
+        // Nothing to save: only block 0 is written, and not even that when the last commit cannot be verified
         if self.has_uncommitted_changes() {
             self.commit()?;
         }
@@ -862,10 +841,8 @@ mod tests {
         blocks
     }
 
-    /// Writing next to a macOS "Update" volume: allowed, and that volume's blocks stay as they are; next to any other
-    /// system volume it stays refused. Needs an image of a macOS container with one plain volume:
-    /// `RUSHIDO_TEST_IMAGE=<image> cargo test -p apfs-core -- --ignored`. The original is not written; the image with
-    /// the two volumes is left at `<image>.update.bin` (to try through the drive).
+    /// An "Update" volume does not prevent writing and its blocks stay as they are; any other system volume does.
+    /// `RUSHIDO_TEST_IMAGE=<image> cargo test -p apfs-core -- --ignored` works on a copy, left at `<image>.update.bin`.
     #[test]
     #[ignore = "needs RUSHIDO_TEST_IMAGE"]
     fn an_update_volume_is_left_untouched() {
@@ -920,7 +897,7 @@ mod tests {
     }
 
     /// macOS lets the clone of an empty or compressed file keep the source's stream id without being one of its owners.
-    /// Deleting, writing or resizing such a file must leave the source's data alone (upstream 1.9.4).
+    /// Deleting, writing or resizing it must leave the source's data alone.
     #[test]
     #[ignore = "needs RUSHIDO_TEST_IMAGE"]
     fn a_file_without_a_stream_leaves_the_one_its_id_names_alone() {
@@ -965,8 +942,7 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
     }
 
-    /// Renaming one hard link to the name of the other in the same folder is a collision, not a change of case (upstream
-    /// 1.9.9): it left two entries of one name.
+    /// Renaming one hard link to the name of the other in the same folder is a collision, not a change of case.
     #[test]
     #[ignore = "needs RUSHIDO_TEST_IMAGE"]
     fn renaming_onto_the_other_hard_link_leaves_one_name() {

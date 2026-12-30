@@ -1,19 +1,12 @@
-//! Finds APFS disks and mounts their volumes (the heart of the service; port of a part of `Apfs.Service/MountManager.cs`).
+//! Finds APFS disks and mounts their volumes (the heart of the service). Scans run when a disk arrives or leaves, and every
+//! minute as a fallback.
 //!
-//! A scan opens the physical disks that are not in use yet. A new disk with an APFS partition gets its user volumes
-//! mounted read-only at free drive letters. Encrypted volumes wait for a password from the app ("unlock").
+//! The scan never opens a disk in use again (that disturbed copies). Its handle is closed after [`IDLE`] without reads, so that
+//! Windows can eject the disk.
 //!
-//! A disk in use is never opened again by the scan (that disturbed copies). Its handle is closed after [`IDLE`] without
-//! reads and opened again by the next read: while nothing is read, Windows can eject the disk ("Safely Remove" found the
-//! handle open before and said "device in use"; during a copy it still does, as it should). When the disk is gone (a
-//! disk-removal notification, or a check), its drives are removed.
-//!
-//! Writing is turned on per container by the user (`write_on`): the container's drives are removed, the whole container is
-//! checked in a thread of its own ([`crate::writing`]), then its volumes come back writable. Whatever stops the writing
-//! (the user, an eject, the service stopping, a fault) saves or abandons the session AFTER the drives are gone; the
-//! container is then opened read-only again. The state is not remembered: a disk always starts read-only.
-//!
-//! Scans run when a disk arrives or leaves (notification) and every minute as a fallback.
+//! Writing is turned on per container by the user (`write_on`): its drives are removed, the container is checked in a thread
+//! ([`crate::writing`]), then mounted writable. Whatever stops the writing saves or abandons the session AFTER the drives are
+//! gone, and the container is opened read-only again. A disk always starts read-only.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -269,9 +262,8 @@ impl Manager {
         result
     }
 
-    /// The periodic work: idle disk handles are closed and disks in use checked; with `full`, the disks not in use are
-    /// listed (new APFS disks mounted) and every disk is checked, closed handles included (a disk-removal notification or
-    /// the minute's fallback).
+    /// The periodic work: idle disk handles are closed and disks in use checked. With `full` (a disk notification or every minute)
+    /// new disks are looked for and closed handles checked too.
     pub fn tick(&mut self, full: bool) {
         let mut dead = Vec::new();
         for (&n, a) in &mut self.attached {
@@ -434,9 +426,8 @@ impl Manager {
         }
     }
 
-    /// The user's eject: removes the drives and lets go of the disk. Returns the label and the device to remove
-    /// (physical disks), to be ejected by the caller WITHOUT holding the manager's lock (the removal notifications of the
-    /// disk take that lock). `Err((message, busy))`; busy: files are open (ask, then again with `force`).
+    /// The user's eject: removes the drives and lets go of the disk. The caller then ejects the returned device WITHOUT holding the
+    /// manager's lock, which the removal notifications take. `Err((message, busy))`; busy: ask, then again with `force`.
     pub fn eject(&mut self, disk: u32, force: bool) -> Result<Ejected, (String, bool)> {
         let a = self.attached.get(&disk).ok_or_else(|| (tr!("Ổ đĩa không còn được cắm.", "The disk is no longer connected.", "磁盘已不再连接。"), false))?;
         if !force && a.has_open_files() {

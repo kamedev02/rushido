@@ -1,9 +1,5 @@
-//! Name handling: APFS comparison keys (`ApfsNames`), Unicode full case folding (`CaseFolding`), the SFM mapping of
-//! Windows-forbidden characters (`WindowsNames`), safe display/log text (`TextSafety`) and UTF-16-aware clamping
-//! (`TextClamp`).
-//!
-//! .NET strings are UTF-16; lengths that Windows sees (component length, clamps) are therefore counted in UTF-16 units here
-//! too, and ordinal ordering is UTF-16 code unit order.
+//! Names: APFS comparison keys, Unicode case folding, the mapping of characters forbidden on Windows, safe display text and
+//! clamping. Lengths that Windows sees are counted in UTF-16 units.
 
 use std::cmp::Ordering;
 
@@ -99,9 +95,7 @@ const FORBIDDEN: [char; 8] = ['"', '*', ':', '<', '>', '?', '\\', '|'];
 const TRAILING_SPACE: char = '\u{F028}';
 const TRAILING_PERIOD: char = '\u{F029}';
 
-/// Maps characters valid on macOS but forbidden on Windows to the Unicode private use area (SFM, the "Services for Mac"
-/// mapping that Windows' and macOS's SMB shares use for Mac file names). Example: "a:b" → "a\u{F022}b". The files then show
-/// up in Explorer, open and copy to NTFS.
+/// Maps characters forbidden on Windows to the private use area as SMB shares do (SFM), e.g. "a:b" → "a\u{F022}b".
 pub fn to_windows(name: &str) -> String {
     if !needs_mapping(name) {
         return name.to_owned();
@@ -153,9 +147,7 @@ fn needs_mapping(name: &str) -> bool {
 
 // ------------------------------------------------------------------------------------------------------------ text safety
 
-/// Is the character escaped/replaced: controls (C0, DEL, C1) and bidi formatting characters (U+061C, U+200E/F,
-/// U+202A–202E, U+2066–2069). A volume name with a line break could otherwise add a fake line to the log; U+202E could
-/// show a notification reversed (1.9.1).
+/// Controls and bidi formatting characters, which could fake a log line or show a text reversed.
 pub fn is_unsafe(c: char) -> bool {
     c.is_control()
         || c == '\u{061C}'

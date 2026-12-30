@@ -1,9 +1,7 @@
-//! A volume of a write session served to Windows as a writable drive (port of `Apfs.Mount/ApfsWritableFileSystem.cs`).
+//! A volume of a write session served to Windows as a writable drive.
 //!
-//! Every callback runs under the session's lock ([`SharedSession`]): the writer is not thread-safe and the drives of one
-//! container share it. Handles keep only the inode number; everything else is read from the session's current state.
-//! The Windows cache is off for this drive (see `Mount::start_writable`), so a write that was answered with success is in
-//! the session and becomes durable with the next commit.
+//! Every callback runs under the session's lock ([`SharedSession`]). Handles keep only the inode number. The Windows cache is
+//! off, so a write answered with success is in the session and becomes durable with the next commit.
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
@@ -199,9 +197,8 @@ fn map_generic(access: u32) -> u32 {
     r
 }
 
-/// The access the program ASKED for in the Open being served (WinFsp hands over only the granted one, which has every right
-/// for a MAXIMUM_ALLOWED open). Read from the request (FSP_FSCTL_TRANSACT_REQ: Size u16 @2, Kind u32 @4, 1 = Create;
-/// CreateOptions u32 @16, DesiredAccess u32 @48, GrantedAccess u32 @52); `None` when it does not look as expected.
+/// The access the program ASKED for in the Open being served (WinFsp hands over only the granted one), read from the request
+/// FSP_FSCTL_TRANSACT_REQ; `None` when it does not look as expected.
 fn requested_access(create_options: u32, granted: u32) -> Option<u32> {
     let api = api().ok()?;
     // SAFETY: called on the dispatcher thread that serves the request; WinFsp returns null or a valid context whose
@@ -226,9 +223,8 @@ fn requested_access(create_options: u32, granted: u32) -> Option<u32> {
     }
 }
 
-/// Refuses to open for reading a file that shows no bytes but has content this disk does not hold (cloud-only) or that
-/// cannot be decoded: Windows never reads an empty file, so its copy would silently be empty. One that shows a size fails at
-/// the first read. Its properties and the listing are not affected.
+/// Refuses to open for reading a file that shows no bytes but has content that is not on this disk or cannot be decoded:
+/// Windows never reads an empty file, so its copy would silently be empty.
 pub(crate) fn require_content(v: &ApfsVolume, i: &Inode, name: &str, create_options: u32, granted: u32) -> apfs_core::Result<()> {
     if !(i.is_dataless() || i.is_compressed()) || !i.is_regular_file() || v.file_size(i)? != 0 {
         return Ok(());
@@ -465,9 +461,7 @@ unsafe extern "C" fn open(
             }
             let mut info = info_of(&v, &f.inode, &f.name)?;
             if !is_dir && f.name.starts_with('.') && overwrites(create_options) {
-                // The kernel refuses to overwrite a file reported as hidden when the program did not say so, before
-                // `overwrite` is even called: .env or .gitignore could not be saved a second time. We are the ones who
-                // show dot names as hidden; listing and other opens keep doing so.
+                // We show dot names as hidden, and the kernel refuses to overwrite a hidden file (.env, .gitignore) unless asked for one
                 info.file_attributes &= !FILE_ATTRIBUTE_HIDDEN;
                 if info.file_attributes == 0 {
                     info.file_attributes = FILE_ATTRIBUTE_NORMAL;

@@ -1,9 +1,6 @@
-//! The volume's ongoing encryption change (er_state_phys_t; when apfs_er_state_oid is non-zero). While encrypting a volume
-//! macOS converts files in turn and keeps the progress here: `file_id` is the data stream being converted, `file_offset`
-//! the end of the converted bytes in it. Beyond that offset the stream's extent is still plain on disk even though it
-//! carries a crypto_id. Only the state verified with a Mac image counts as "understood": version 2, encrypting only (not
-//! decrypting/key rolling), crypto_id = tweak, no failure. In a state that is not understood, the volume's encrypted extents
-//! are not read (an unreadable file instead of silent wrong data).
+//! The volume's ongoing encryption change (er_state_phys_t). macOS converts files in turn: `file_id` is the stream being
+//! converted, and beyond `file_offset` it is still plain although it carries a crypto_id. Only version 2, encrypting, with
+//! crypto_id = tweak and no failure is understood; otherwise encrypted extents are not read.
 
 use crate::container::constants::TYPE_ER_STATE;
 use crate::container::object_reader::ObjectReader;

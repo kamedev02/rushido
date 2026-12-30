@@ -1,12 +1,6 @@
-//! rushido.exe — Mac (APFS) disks in Windows Explorer (RuShido, the Rust port of Hashido). Drives are read-only until
-//! the user allows writing on a disk.
+//! rushido.exe — Mac (APFS) disks in Windows Explorer. Without a command it opens the window; see [`help`] for the commands.
 //!
-//! Double-click: the window (service state, install button, the Mac disks and their drives). The service scans the disks
-//! every few seconds and mounts APFS volumes at free drive letters; unplugging the disk removes them.
-//!
-//! Commands (for scripts and debugging): `install`, `uninstall`, `status`, `disks`, `run`, `run --image F`, `service`
-//! (Service Control Manager only). A GUI program has no console of its own: a command attaches to the console it was
-//! started from, or opens one when it was started elevated.
+//! A GUI program has no console of its own: a command attaches to the one it was started from, or opens one when elevated.
 
 #![windows_subsystem = "windows"]
 

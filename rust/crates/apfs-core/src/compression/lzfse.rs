@@ -1,9 +1,5 @@
-//! LZFSE decoder (bvx-, bvxn, bvx1, bvx2 blocks and the bvx$ end of stream). The format and the mandatory constant tables
-//! follow lzfse_internal.h, lzfse_fse.h/.c and lzfse_decode_base.c (BSD-3) of Apple's lzfse project (see
-//! THIRD_PARTY_NOTICES.md). Every read is bounds checked; corrupt data gives an error.
-//!
-//! Header fields are converted the way the C# port did (`(int)` of a u32: values ≥ 2^31 become negative and fail the
-//! range checks), so both ports reject the same streams.
+//! LZFSE decoder. The format and its constant tables follow Apple's lzfse (BSD-3, see THIRD_PARTY_NOTICES.md). Every read is
+//! bounds checked; corrupt data gives an error.
 
 use super::lzvn;
 use crate::error::{ApfsError, Result};
@@ -64,7 +60,7 @@ fn u64_at(s: &[u8], off: i64) -> Result<u64> {
     Ok(u64::from_le_bytes(s[o..o + 8].try_into().expect("8")))
 }
 
-/// C#'s `(int)` of a u32.
+/// Values ≥ 2^31 become negative and fail the range checks.
 fn as_int(v: u32) -> i64 {
     i64::from(v as i32)
 }

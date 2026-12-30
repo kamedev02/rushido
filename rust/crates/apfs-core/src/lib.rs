@@ -1,4 +1,4 @@
-//! APFS container and volume reader/writer — the Rust port of `Apfs.Core`.
+//! APFS container and volume reader/writer.
 //!
 //! The disk is always opened read-only through [`io::BlockDevice`]; writing goes only through
 //! [`io::WritableBlockDevice`], which can be built only with a [`io::WriteGrant`] from the write gate.

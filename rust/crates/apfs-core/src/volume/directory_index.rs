@@ -1,18 +1,10 @@
 //! In-memory index of a folder. Lookup order:
-//! 1. The exact name (always first; picks the right one when several names fall on the same key).
-//! 2. On a case-insensitive volume: the folded key (NFD + full Unicode folding). On a sensitive volume: the NFD key; when
-//!    that misses and there is exactly ONE candidate, the folded key (Windows applications may ask with another letter case;
-//!    with several candidates nothing is guessed).
+//! 1. The exact name.
+//! 2. Case-insensitive volume: the folded key (NFD + Unicode folding). Sensitive volume: the NFD key, then the folded key if
+//!    it has exactly ONE candidate.
 //!
-//! Lookup does not rely on the name hash in the B-tree: a possible Unicode version difference in the hash does not make a
-//! file "not found". In a write session's view the index is updated in place (`session_add`/`session_remove`).
-//!
-//! A folder with [`COMPACT_THRESHOLD`] or more entries uses a COMPACT index: no key strings or candidate lists, only hash +
-//! chain arrays per key kind (~40 bytes per entry); results and order are the same.
-//!
-//! The session's removals mark entries in place with TOMBSTONES (`None`): positions and order do not change, removal is
-//! O(1)/O(candidates); when tombstones exceed a quarter of the live entries, or when `entries` is asked for, the list is
-//! compacted (order kept; the compact index rebuilds its chains).
+//! The name hash on disk is not used, so another Unicode version cannot hide a file. Folders with [`COMPACT_THRESHOLD`] or
+//! more entries keep only hash + chain arrays. Removals leave tombstones (`None`), compacted later with the order kept.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -56,9 +48,8 @@ fn hash_of(key: &str) -> u32 {
     h.finish() as u32
 }
 
-/// The compact index of one key kind: bucket heads and chains hold the entry's list position (+1; 0 = none), plus each
-/// entry's key hash. A chain ascends in position order: the first match is the first candidate of the map index. Key
-/// strings are not stored; a candidate whose hash matches has its key recomputed.
+/// The compact index of one key kind: bucket heads and chains of list positions (+1; 0 = none) in ascending order, and each
+/// entry's key hash. Keys are computed again for candidates.
 struct KeyChain {
     kind: KeyKind,
     buckets: Vec<u32>,
@@ -414,9 +405,7 @@ impl DirectoryIndex {
         }
     }
 
-    /// Write session: an entry was removed (by its real name on disk; every entry with that name). Entries become
-    /// tombstones in place: found from the candidates in the map index, from the name chain in the compact one; the list is
-    /// not scanned.
+    /// Write session: every entry with this name on disk was removed; they become tombstones.
     pub fn session_remove(&self, name: &str) {
         let mut g = self.write();
         let inner = &mut *g;

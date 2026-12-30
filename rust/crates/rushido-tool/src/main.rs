@@ -1,11 +1,7 @@
-//! rushido-tool: test tool for RuShido, the Rust port of Hashido. Works on APFS disk images (raw .img/.bin, with or without a GPT).
+//! rushido-tool: examines APFS disk images (raw .img/.bin, with or without a GPT). See `rushido-tool --help`; without a command
+//! it shows an interactive menu and writes a log file next to the .exe.
 //!
-//! Double-click the .exe (or drop an image file on it) for an interactive menu that writes a log file next to the .exe.
-//!
-//! Commands (`rushido-tool --help`):
-//!   info, ls, extract, verify, check, gate, dump, records, write-test
-//!
-//! Nothing here ever writes to the image you name, except `write-test`, which first copies it and writes only to the copy.
+//! The image you name is never written: `write-test` works on a copy.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};

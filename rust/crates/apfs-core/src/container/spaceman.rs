@@ -1,8 +1,6 @@
-//! The space manager (spaceman_phys_t), read-only. It is an ephemeral object: it lives in the checkpoint map and may span
-//! several blocks. The main device's blocks are split into chunks; each chunk's bitmap block lives in the internal pool.
-//! Chunk infos live in chunk-info blocks (CIB); on very large disks the CIB addresses live in CIB address blocks (CAB).
-//! Freed blocks first go into the free queues (separate B-trees for the main device and the internal pool); macOS later
-//! returns them to the bitmaps.
+//! The space manager (spaceman_phys_t), read-only: an ephemeral object of one or more blocks. The device is split into chunks
+//! whose bitmaps live in the internal pool, described by chunk-info blocks (CIB; on very large disks through CABs). Freed
+//! blocks wait in the free queues until macOS returns them to the bitmaps.
 
 use std::cmp::Ordering;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -167,9 +165,7 @@ impl Spaceman {
         if sm.block_size != bs || u64::from(sm.blocks_per_chunk) != u64::from(bs) * 8 {
             return Err(ApfsError::corrupt(t!("Sm.SizeInconsistent")));
         }
-        // Keep the readers' (full check, writer, dump) allocations and loops bounded by the container's block count: the
-        // internal pool and the bitmap ring lie inside the container, the bitmap covers the whole pool and is not much
-        // larger than it.
+        // Bounds every later allocation and loop: the internal pool and the bitmap ring lie inside the container
         let blocks = sb.block_count;
         let bits = u64::from(bs) * 8;
         if !inside(sm.ip_base, sm.ip_block_count, blocks)

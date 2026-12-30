@@ -1,21 +1,10 @@
-//! 1.8.2: a folder's names as Windows shows them are unique and reversible. The SFM mapping (`names::to_windows`) maps
-//! characters valid on macOS but forbidden on Windows to U+F001–U+F029. A Mac name that CARRIES characters of this range
-//! ("odd" name, e.g. left over from an SMB copy) does not come back from the mapping: with `a:b` in the same folder both fall
-//! on the same Windows name and the second became unreachable.
+//! Makes a folder's names unique and reversible on Windows. `names::to_windows` maps forbidden characters to U+F001–U+F029; a
+//! Mac name that already carries characters of this range, or of the one for invalid UTF-8 (U+F680–U+F6FF), is "odd" and may
+//! clash with another name.
 //!
-//! Rule: a Windows name is first looked up as today (the name mapped back, by the volume's name rules; an odd entry is never
-//! found that way); when not found, the folder's map is consulted. An odd entry shows with its own Windows name — when that
-//! name's ordinary lookup finds nothing else and it was not given to another odd entry (order: ordinal comparison of the
-//! Mac names) —; otherwise with `~2` inserted before the extension (counting up when needed: the first number that clashes
-//! neither with a name in the folder nor with a name already given). Every entry is visible and the shown name leads to the
-//! right entry. An entry found through the map is not touched on the writable drive.
-//!
-//! 1.9.1: the escape range for invalid UTF-8 bytes (U+F680–U+F6FF) is odd too: a valid Mac name carrying characters of that
-//! range can fall on the SAME string as a name with invalid bytes (twins). One twin shows with its own name, the other
-//! with `~2`. The shown name is bound to the entry itself (not to the name).
-//!
-//! The map is built once per folder index on first need (only for odd names; empty in most folders), and again when a
-//! write session changes the index.
+//! A Windows name is first looked up in the ordinary way, which never finds odd entries, then in this map. An odd entry shows
+//! its own Windows name when that is free, else with `~2`, `~3`… before the extension. Entries found through the map are not
+//! changed on the writable drive. The map is built on first need and again when a write session changes the index.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -88,8 +77,7 @@ impl WindowsNameMap {
     }
 }
 
-/// On a case-insensitive volume Windows names compare by the volume's rule: the folded key (NFD + full Unicode folding),
-/// not OrdinalIgnoreCase (it did not match length-changing foldings like "İ" → "i̇", "ß" → "ss" or the Kelvin sign; 1.9.1).
+/// On a case-insensitive volume Windows names compare by the volume's rule: NFD + full Unicode folding.
 fn key(case_insensitive: bool, s: &str) -> String {
     if case_insensitive { fold_key(s) } else { s.to_owned() }
 }

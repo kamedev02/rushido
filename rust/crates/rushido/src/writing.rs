@@ -1,6 +1,5 @@
-//! Turning writing on for a container: the full check ([`gate`]), the writer on the disk or image, the write session and
-//! its drives. This runs WITHOUT the manager's lock (the check of a big disk takes minutes); the manager publishes the
-//! result if the disk is still waiting for it.
+//! Turning writing on for a container: the full check ([`gate`]), the write session and its drives. This runs WITHOUT the
+//! manager's lock: the check of a big disk takes minutes.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};

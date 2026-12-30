@@ -55,10 +55,8 @@ pub struct VolumeData {
     pub rolling: Option<Arc<EncryptionRolling>>,
 }
 
-/// Reads a data stream through its extent list. Thread safe (keeps no state). Gaps between extents and extents with
-/// phys_block = 0 are sparse and read as zeros. Nothing beyond the last extent can be read (Corrupt), sparse streams
-/// included: macOS and our writer write a sparse file's holes (the trailing one too) as extents; a size larger than what
-/// is allocated means a corrupt file.
+/// Reads a data stream through its extent list; thread safe. Gaps and extents with phys_block = 0 read as zeros. A size beyond
+/// the last extent means a corrupt file: macOS writes holes, the trailing one too, as extents.
 pub struct FileDataReader {
     vol: VolumeData,
     extents: Arc<[FileExtent]>,
@@ -89,10 +87,8 @@ impl FileDataReader {
         self.extents.partition_point(|e| e.logical_offset + e.length <= offset)
     }
 
-    /// An extent with a crypto_id. While the volume's encryption change is in progress: in the stream being converted, the
-    /// part of the extent containing the progress offset beyond the offset is still plain on disk (read without decryption);
-    /// an extent with a crypto_id that starts after the offset in that stream has an unknown state; when the state was not
-    /// understood no encrypted extent is read (an error instead of wrong content).
+    /// An extent with a crypto_id. While the volume is being encrypted, the part beyond the progress offset is still plain on
+    /// disk; where the state is not known the read fails instead of returning wrong content.
     fn read_crypted(&self, crypto: &VolumeCrypto, ext: &FileExtent, mut within: u64, mut dest: &mut [u8]) -> Result<()> {
         let Some(er) = self.vol.rolling.as_deref() else {
             return self.read_encrypted(crypto, ext, within, dest);

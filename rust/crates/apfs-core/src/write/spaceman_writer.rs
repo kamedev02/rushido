@@ -1,13 +1,9 @@
-//! The write side of the space manager (kept in memory for a write session). Rules (checked against apfsck and
-//! mkapfs/linux-apfs-rw images):
-//! * A block freed in transaction T is QUARANTINED during T: it stays used in the bitmap and is given to no allocation;
-//!   at T's commit it is marked free in the bitmap (it does not go into the free queue). So blocks the (durable)
-//!   checkpoint before T points to are never reused within T; after T is durable they may be. Free-queue records left by
-//!   macOS are returned to the bitmap in the session's first transaction. A block allocated and freed in the same
-//!   transaction was never durable and is freed at once.
-//! * Chunk bitmaps, CIBs and CABs are never changed in place: at commit they are written to a new copy in the internal
-//!   pool and the old one goes into the pool's quarantine. The pool's own bitmap is written to the next free slot of its
-//!   16-copy ring.
+//! The write side of the space manager. Rules:
+//! * A block freed in transaction T is QUARANTINED: it is given to no allocation until T is durable, so the checkpoint before
+//!   T stays intact. One allocated in the same transaction is freed at once. Free-queue records left by macOS are returned to
+//!   the bitmap in the first transaction.
+//! * Chunk bitmaps, CIBs and CABs are never changed in place: a new copy goes to the internal pool. The pool's own bitmap goes
+//!   to the next free slot of its 16-copy ring.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -48,8 +44,7 @@ pub struct SpacemanWriter {
 
     /// Allocated in this transaction (freed at once when released; value = who writes its data).
     allocated_this_tx: HashMap<u64, DataOwner>,
-    /// Durable blocks released in this transaction (freed at commit): non-overlapping [start, end) ranges with adjacent
-    /// ones merged, keyed by start. (Up to C# 1.9.0 one entry per block: deleting a 1 TB file needed ~13 GB.)
+    /// Durable blocks released in this transaction (freed at commit): merged, non-overlapping [start, end) ranges by start.
     quarantine_main: BTreeMap<u64, u64>,
     quarantine_ip: HashSet<u64>,
     allocated_ip_this_tx: HashSet<u64>,
@@ -235,9 +230,8 @@ impl SpacemanWriter {
         Ok(())
     }
 
-    /// Allocates at most `max_blocks` consecutive free blocks (at least 1); DiskFull when none. `reserve` blocks always
-    /// stay free. `data_owner`: the volume that will write the blocks' data (`WriteSession::write_data` allows only it);
-    /// `None` for metadata.
+    /// Allocates at most `max_blocks` consecutive free blocks; DiskFull when none. `reserve` blocks stay free. `data_owner`: the
+    /// volume that may write them, `None` for metadata.
     pub fn allocate(&mut self, max_blocks: u64, reserve: u64, data_owner: DataOwner) -> Result<(u64, u64)> {
         if max_blocks == 0 {
             return Err(ApfsError::internal("max_blocks"));
@@ -272,9 +266,7 @@ impl SpacemanWriter {
         Err(ApfsError::code_only(ErrorCode::DiskFull))
     }
 
-    /// In how many runs consecutive [`allocate`](Self::allocate) calls would give `blocks` blocks (nothing changes): the
-    /// same order — chunks in turn from the hint chunk, in each chunk the unbroken free runs from the first free bit.
-    /// When there are not enough free blocks, the runs found are returned (the caller's space check refuses anyway).
+    /// In how many runs [`allocate`](Self::allocate) would give `blocks` blocks. With too little free space, the runs found.
     pub fn count_runs(&mut self, mut blocks: u64) -> Result<u64> {
         let mut runs = 0u64;
         let n_chunks = self.chunks.len();
@@ -332,9 +324,8 @@ impl SpacemanWriter {
         }
     }
 
-    /// Releases blocks. Those allocated in this transaction are freed at once; the others are quarantined (stay used in
-    /// the bitmap, freed at commit). Quarantine is kept as ranges; releasing a block that is not used, or one already
-    /// quarantined (overlapping ranges), means corruption.
+    /// Releases blocks: at once when allocated in this transaction, else at commit (quarantine). Releasing one that is not used
+    /// or already quarantined means corruption.
     pub fn free(&mut self, paddr: u64, count: u64) -> Result<()> {
         if count == 0 {
             return Ok(());
@@ -525,8 +516,7 @@ impl SpacemanWriter {
 
     // ---- Commit ----
 
-    /// Closes the transaction: the changed chunks' bitmaps and CIBs go to new copies in the internal pool, the pool bitmap
-    /// to a new ring slot; the space manager object (ephemeral, written with the checkpoint) is updated. The returned
+    /// Closes the transaction: changed bitmaps and CIBs go to new copies, the space manager object is updated. The returned
     /// (address, block) pairs must be written before the first barrier.
     pub fn prepare_commit(&mut self, xid: u64) -> Result<Vec<(u64, Vec<u8>)>> {
         let mut writes = Vec::new();

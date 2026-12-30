@@ -1,25 +1,17 @@
-//! `apfs check --full`: structural consistency of a container; the write gate uses it as well. Read-only.
+//! Structural check of a container, also used by the write gate. Read-only.
 //!
-//! Scope (a subset of apfsck; apfsck is the real referee during development):
-//! * checkpoint completeness (see [`Checkpoint`]) and the block 0 copy;
-//! * space manager counters, free queues;
-//! * **block ownership**: every block is used exactly once or free; the result is compared bit by bit with the bitmaps on
-//!   disk (main device and internal pool);
-//! * every object map record is used; the volume block counter;
-//! * file system: directory entry → inode, type, name hash, folder child count, link count, volume counters, data stream
-//!   extents (start at 0, no gaps, equal to the allocated size), dstream and physical extent reference counts.
+//! Scope (a subset of apfsck):
+//! * the checkpoint and the block 0 copy, space manager counters, free queues;
+//! * **block ownership**: every block is used once or free, compared bit by bit with the bitmaps on disk;
+//! * object map records and the volume block counter;
+//! * file system: directory entries, names, child and link counts, data stream extents, reference counts.
 //!
-//! The file system tree of a locked encrypted volume cannot be read; its blocks' ownership is still checked from the object
-//! map and the extentref tree (both unencrypted).
+//! The file system tree of a locked volume cannot be read; its blocks are still checked from the object map and the extentref
+//! tree.
 //!
-//! Encrypted volume rules (apfsck btree.c: the omap record's ENCRYPTED flag both ways; the content rules are not in apfsck,
-//! they were taken from real macOS volumes — fixtures/crypto-survey.txt): every fs tree node's omap record carries ENCRYPTED,
-//! on an unencrypted volume none does; OBJ_ENCRYPTED in the node's own o_type appears only on the fs tree nodes of an
-//! encrypted volume (apfsck object.c; both ways; never on the volume's omap, extentref and snap_meta nodes; the fs tree is
-//! checked only with the key); on a volume opened with its key (unless its encryption was changed later — on an ENC_ROLLED
-//! volume old data left unencrypted carries crypto_id 0) every non-hole file/xattr extent has a crypto_id other than 0 or 4
-//! and carries FEXT_CRYPTO_ID_IS_TWEAK; on a single-key (ONEKEY) volume only CRYPTO_SW_ID (4) may have an empty crypto_state
-//! record (macOS puts it there; anything else means per-file keys).
+//! Encryption rules (from apfsck and real macOS volumes): the fs tree nodes of an encrypted volume, and only they, carry
+//! ENCRYPTED in the omap record and OBJ_ENCRYPTED in the node; their data extents have a crypto_id other than 0 or 4 and
+//! FEXT_CRYPTO_ID_IS_TWEAK (not on ENC_ROLLED volumes); on a ONEKEY volume only CRYPTO_SW_ID may have a crypto_state record.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -111,9 +103,8 @@ pub fn set_physical_memory(bytes: u64) {
     MEMORY_BUDGET.store((bytes / 4).clamp(1 << 30, 8 << 30), AtomicOrdering::Relaxed);
 }
 
-/// Memory estimate and budget of a full check: the objects (files + folders + symlinks + others) and records of the largest
-/// volume, and the block set. When the estimate is above the budget the gate does not start the full check at all (so a
-/// disk with many millions of files does not exhaust the service's memory); the command line tries anyway.
+/// Memory estimate and budget of a full check: the objects and records of the largest volume, and the block set. Above the
+/// budget the gate does not start the check; the command line tries anyway.
 pub fn memory_estimate(c: &ApfsContainer) -> Result<(u64, u64)> {
     let mut largest = 0u64;
     for &oid in &c.superblock().fs_oids {
@@ -344,10 +335,8 @@ fn run_core(
         return Ok(());
     }
 
-    // Next transaction and object ids (1.9.1; apfsck super.c, object.c): the writer writes the new checkpoint with next_xid
-    // and new virtual/ephemeral objects from next_oid. next_xid ≤ xid writes a checkpoint with an old xid (the older one may
-    // be chosen on open); a next_oid equal to/below a used oid writes an object that collides with an existing one (data
-    // loss). apfsck wants next_xid = xid + 1; only the safety condition (>) is checked so a gap macOS may leave is not refused.
+    // The writer takes its next transaction and object ids from here: too small a value would overwrite live objects. Only
+    // the safe direction (>) is checked; apfsck wants next_xid = xid + 1.
     if sb.next_xid <= sb.xid {
         r.error(t!("Check.NextXid", sb.next_xid, sb.xid));
     }
@@ -430,7 +419,7 @@ fn run_core(
         m.mark_ip(r, sm.array_u64(sm.main.addr_offset, i)?, 1, "CAB");
     }
 
-    // Ephemeral object ids are unique (1.9.1; apfsck object.c "an ephemeral object id was reused"): if two free queues
+    // Ephemeral object ids are unique (apfsck object.c "an ephemeral object id was reused"): if two free queues
     // pointed at the same tree the writer would write two mappings with the same oid into the checkpoint
     let mut ephemeral = HashSet::new();
     for oid in [sb.spaceman_oid, sb.reaper_oid, sm.free_queues[SFQ_IP].tree_oid, sm.free_queues[SFQ_MAIN].tree_oid] {
@@ -464,7 +453,7 @@ fn run_core(
         if rec.size != sb.block_size {
             r.error(t!("Check.OmapRecordSize", rec.oid, rec.size));
         }
-        // Flags are known ones; the container's records cannot be encrypted (1.9.1; apfsck btree.c parse_omap_record)
+        // Flags are known ones; the container's records cannot be encrypted (apfsck btree.c parse_omap_record)
         if rec.flags & !OMAP_VAL_VALID_MASK != 0 || rec.flags & OMAP_VAL_ENCRYPTED != 0 {
             r.error(t!("Check.OmapRecordFlags", &container_omap, rec.oid, rec.flags));
         }
@@ -485,7 +474,7 @@ fn run_core(
     if fs_latest.len() != sb.fs_oids.len() {
         r.error(t!("Check.OmapNonVolumeRecords"));
     }
-    // Volume UUIDs are unique (1.9.1): keys and passwords are matched by UUID
+    // Volume UUIDs are unique: keys and passwords are matched by UUID
     let mut by_uuid = HashMap::new();
     for (&oid, loc) in &fs_latest {
         // An unreadable volume superblock is reported below
@@ -527,7 +516,7 @@ fn run_core(
         }
         Ok(())
     })();
-    // Decryptors do not stay in memory (1.9.1)
+    // Decryptors do not stay in memory
     for o in &opened {
         if let Ok(v) = &o.volume {
             v.release_key();
@@ -541,11 +530,8 @@ fn run_core(
     Ok(())
 }
 
-/// Chunk geometry (1.9.1; apfsck spaceman.c parse_spaceman_chunk_counts, parse_spaceman_device, parse_chunk_info,
-/// parse_chunk_info_block): chunks per CIB and CIBs per CAB from the block size; chunk, CIB and CAB counts from the block
-/// count; chunks consecutive from 0, full size except the last, their xids not 0; every CIB but the last full. The writer
-/// finds a chunk by dividing the address: ChunksPerCib = 0 brought the commit down with a division by zero, an unaligned chunk
-/// would have marked the wrong bit.
+/// Chunk geometry (apfsck spaceman.c): chunks per CIB and CIBs per CAB follow from the block size, their counts from the
+/// block count; chunks are consecutive and full except the last. The writer finds a chunk by dividing the address.
 fn check_chunk_geometry(sm: &Spaceman, chunks: &[ChunkInfo], r: &mut CheckReport) {
     let bs = sm.block_size;
     let bpc = u64::from(sm.blocks_per_chunk);
@@ -597,12 +583,9 @@ fn check_chunk_geometry(sm: &Spaceman, chunks: &[ChunkInfo], r: &mut CheckReport
     }
 }
 
-/// The space manager object's arrays and the free list of the internal pool's bitmap ring (1.9.1; apfsck spaceman.c
-/// spaceman_val_from_off, spaceman_16_array_from_off, check_ip_free_next). The writer writes to these arrays directly
-/// (bitmap slot rotation): an offset over the structure's header or past the object, a head/tail outside the bounds and a
-/// looping list would have damaged the header or another array. Array offsets lie after the structure (versioned structure
-/// 2 520, old 336 bytes), aligned, inside the object and not overlapping; the free list goes from the tail to the head and from
-/// there back to the tail within bounds and without a loop, the tail's "next" is 0xFFFF.
+/// The space manager's arrays and the free list of the pool's bitmap ring (apfsck spaceman.c), which the writer changes
+/// directly. Arrays lie after the structure, aligned, inside the object and without overlap; the free list goes from tail to
+/// head and back within bounds and without a loop.
 fn check_spaceman_layout(sm: &Spaceman, r: &mut CheckReport) -> Result<()> {
     const VERSIONED: u32 = 0x1;
     const FULL_SIZE: u32 = 2520;
@@ -661,9 +644,8 @@ fn check_spaceman_layout(sm: &Spaceman, r: &mut CheckReport) -> Result<()> {
     if sm.array_u16(sm.ip_bm_free_next_offset, u32::from(sm.ip_bm_free_tail))? != 0xFFFF {
         r.error(t!("Check.IpFreeListTail"));
     }
-    // The ring holds 16 copies; used slots (sm_ip_bitmap_offset) are not in the free list, not the tail, not twice; their
-    // count is ring − free (apfsck parse_ip_bitmap_list). The writer writes the new copy at the free list's head: had a live
-    // slot been in the list the current bitmap would be overwritten in place (without a copy) and the list cut.
+    // The ring holds 16 copies; used slots are not in the free list, not the tail, not twice (apfsck parse_ip_bitmap_list).
+    // Otherwise the writer's new copy would overwrite the current bitmap.
     if n != 16 * sm.ip_bm_size_in_blocks || n - free != sm.ip_bm_size_in_blocks {
         r.error(t!("Check.IpRingCounts", n, sm.ip_bm_size_in_blocks, n - free));
     }
@@ -768,7 +750,7 @@ fn mark_object_map(
         return Err(ApfsError::new(ErrorCode::Unsupported, t!("Check.OmapHasSnapshots", what)));
     }
     // Flags are known ones (apfsck check_omap_flags); the encryption/key-rolling-in-progress bits block writing (the gate
-    // refuses an encrypted volume anyway; on an unencrypted one macOS would try to carry the operation on) (1.9.1)
+    // refuses an encrypted volume anyway; on an unencrypted one macOS would try to carry the operation on)
     let om_flags = bin::u32(raw, 32)?;
     if om_flags & !OMAP_FLAGS_VALID_MASK != 0 {
         r.error(t!("Check.OmapFlags", what, om_flags));
@@ -813,7 +795,7 @@ fn check_volume(
         r.warnings.push(t!("Check.VolumeHasSnapshots", label));
     }
     // Revert to a snapshot / older superblock or root from a snapshot (apfs_revert_to_xid, revert_to_sblock_oid,
-    // root_to_xid): macOS brings the volume back to that state, what was written is lost (1.9.1; apfsck "not supported")
+    // root_to_xid): macOS brings the volume back to that state, what was written is lost (apfsck "not supported")
     if bin::u64(apsb, 160)? != 0 || bin::u64(apsb, 168)? != 0 || bin::u64(apsb, 968)? != 0 {
         r.write_blockers.push(format!("{label}: {}", t!("Check.LabelRevert")));
     }
@@ -944,9 +926,8 @@ fn check_volume(
     }
 
     let Some(vol) = vol else {
-        // Only a locked volume (no key given) is a warning. A damaged volume (e.g. no omap record for the fs tree's root:
-        // 1.9.1, apfsck "Object map: record missing") first passed with a "may be encrypted" warning and the gate opened; the
-        // block ownership of a volume with an unsupported structure cannot be resolved (the gate says "unresolved structure").
+        // Only a locked volume is a warning; a damaged one is an error, and one with an unsupported structure leaves the block
+        // ownership unresolved.
         let detail = open_error.map(|e| e.detail_or_code()).unwrap_or_default();
         match open_error.map(|e| e.code) {
             Some(ErrorCode::Encrypted | ErrorCode::WrongPassword) => {}
@@ -1368,11 +1349,8 @@ fn check_fs_tree(c: &ApfsContainer, v: &ApfsVolume, label: &str, mut phys: Vec<(
     Ok(())
 }
 
-/// Folder parent chain (1.8.1): following every folder's inode parent_id must reach the virtual parent (1) through the root
-/// (2) or the private folder (3); the parent of the root and the private folder is 1, no other folder's is. A volume whose
-/// root pointed at itself or that made two folders each other's parent passed clean before, and the writer's "move into
-/// itself" walk looped forever (apfsck: "Root inode record: bad parent id"). Results are memoized (O(n)); the error is written
-/// ONCE at the folder where the chain breaks, the ones below it are not written separately.
+/// Folder parent chain: every folder must reach the virtual parent (1) through the root (2) or the private folder (3). A loop
+/// would hang the writer's "move into itself" check. The error is reported once, at the folder where the chain breaks.
 fn check_parent_chains(fs: &FsTables, label: &str, r: &mut CheckReport) {
     let mut ok: HashMap<u64, bool> = HashMap::new();
     let mut path = Vec::new();
@@ -1423,9 +1401,8 @@ fn check_parent_chains(fs: &FsTables, label: &str, r: &mut CheckReport) {
     }
 }
 
-/// The name of a directory entry (1.9.1; apfsck key.c read_dir_rec_key): ends with NUL and has no other NUL (the name
-/// length includes the NUL), at most 256 bytes; not "." or "..", no "/" (the POSIX path separator; Finder's "/" is stored as
-/// ":"). Such an entry looks truncated or like a path component to the reader, and the writer could confuse it with another.
+/// The name of a directory entry (apfsck read_dir_rec_key): at most 256 bytes, ending with its only NUL; not "." or "..", no
+/// "/" (Finder's "/" is stored as ":").
 fn entry_name(key: &[u8]) -> Option<&[u8]> {
     let hashed_len = (bin::u32(key, 8).ok()? & 0x3FF) as usize;
     if 12 + hashed_len == key.len() { key.get(12..) } else { key.get(10..) }
@@ -1440,7 +1417,7 @@ fn valid_entry_name(key: &[u8]) -> bool {
     bare != b"." && bare != b".." && !bare.contains(&b'/')
 }
 
-/// Whether a directory entry's name is valid UTF-8 (1.9.1; apfsck's name hash and normalization need UTF-8). The reader
+/// Whether a directory entry's name is valid UTF-8 (apfsck's name hash and normalization need UTF-8). The reader
 /// shows an invalid byte escaped ([`bin::utf8_name_z`]); the writer cannot re-encode such a name → the gate closes.
 fn valid_utf8_name(key: &[u8]) -> bool {
     match entry_name(key) {
@@ -1462,13 +1439,9 @@ fn drec_sibling_id(val: &[u8]) -> u64 {
         .unwrap_or(0)
 }
 
-/// An inode's name and parent (1.9.1, apfsck inode.c free_inode_names, set_or_check_sibling, parse_sibling_record): every
-/// inode carries the NAME field. An inode without siblings has the name/parent of its first (only) directory entry — a file
-/// moved to the private folder (3) keeps its old name and parent and is not checked. With a hard link each sibling's
-/// directory entry (SIBLING_ID) and sibling record show the same (parent, name) and there is a sibling map; primary = the
-/// smallest sibling id, the inode's name/parent is its; the sibling count equals the link count (with one link there may be
-/// no sibling record); a sibling id is 16 ≤ id < next_obj_id. A folder's wrong parent got past the writer's "move into
-/// itself" check; a missing sibling record wrote the wrong primary name.
+/// An inode's name and parent (apfsck inode.c). Without siblings they equal its directory entry (not checked in the private
+/// folder, which keeps the old ones). With hard links each directory entry matches its sibling record and map, the smallest
+/// sibling id is the primary one and gives the inode's name and parent, and the sibling count equals the link count.
 fn check_names(fs: &FsTables, siblings: &Siblings, next_obj_id: u64, label: &str, r: &mut CheckReport) {
     for inode in siblings.keys() {
         if fs.inode(*inode).is_none() {
@@ -1664,7 +1637,7 @@ fn compare_main(sm: &Spaceman, chunks: &[ChunkInfo], used: &BlockSet, r: &mut Ch
         if free != ch.free_count {
             r.error(t!("Check.ChunkFreeCount", ch.addr, ch.free_count, free));
         }
-        // The bits past the chunk are clear (1.9.1; apfsck count_chunk_free counts the whole bitmap block)
+        // The bits past the chunk are clear (apfsck count_chunk_free counts the whole bitmap block)
         if tail_has_bits(&bm, u64::from(ch.block_count)) {
             r.error(t!("Check.ChunkBitmapTail", ch.addr));
         }
@@ -1727,7 +1700,7 @@ fn tail_has_bits(bm: &[u8], bits: u64) -> bool {
 }
 
 fn compare_ip(sm: &Spaceman, ip_used: &BlockSet, r: &mut CheckReport) -> Result<()> {
-    // The internal pool's size = (chunks + CIBs + CABs) × 3 (1.9.1; apfsck check_internal_pool); the bitmap is clear past the
+    // The internal pool's size = (chunks + CIBs + CABs) × 3 (apfsck check_internal_pool); the bitmap is clear past the
     // internal pool (apfsck compares the bitmap block as a whole: "bad ip allocation bitmap")
     let expected = (sm.main.chunk_count + u64::from(sm.main.cib_count) + u64::from(sm.main.cab_count)) * 3;
     if expected != sm.ip_block_count {
@@ -1752,11 +1725,8 @@ fn compare_ip(sm: &Spaceman, ip_used: &BlockSet, r: &mut CheckReport) -> Result<
 
 // ---- record rules ----
 
-/// Format rules of file system records taken from apfsck (1.9.1; apfsck inode.c parse_inode_xfields, check_xfield_flags,
-/// parse_inode_record; xattr.c parse_decmpfs; compress.c; extents.c crypto_state references). The writer decodes and
-/// rewrites these records or decides by them: a malformed xfield blob reads the wrong name/data stream, a compression flag
-/// that disagrees with decmpfs makes a file look "compressed" or not, an extent with a crypto_id on an unencrypted volume is
-/// data one would try to decrypt. Per rule the first 5 records are written by name, the rest as a total.
+/// Format rules of file system records (apfsck inode.c, xattr.c, compress.c, extents.c); the writer decides by these records.
+/// Per rule the first 5 are named, the rest counted.
 struct RecordRules<'a> {
     label: &'a str,
     encrypted: bool,
@@ -1890,16 +1860,11 @@ impl<'a> RecordRules<'a> {
     }
 }
 
-/// xf_blob layout (apfsck parse_inode_xfields): at least one field; the used data size equals the rest; no reserved flag,
-/// not both the user and the system flag; the type is known (not the reserved 6, 9, 12), each type once; the size by type
-/// (a name up to its NUL), fixed flags for known types; padding is zero and the fields fill the value exactly. On success the
-/// types seen and the data stream's crypto_id.
+/// xf_blob layout (apfsck parse_inode_xfields): known types, each once, with the right size and flags, zero padding, filling
+/// the value exactly. Returns the types seen and the data stream's crypto_id.
 ///
-/// Three deviations are only odd, not errors (unlike apfsck and the C# version): a used data size that disagrees with fields
-/// that are otherwise all in order; under 8 stray bytes after the fields when the used size is exactly right (it says where
-/// the data ends; a rewritten record loses them); and the flags byte of the data stream. A macOS-written disk had 3 such inodes among 1.4
-/// million. Neither the reader nor the writer goes by them: fields are found by their own sizes, a rewritten record gets the
-/// right used size, and the data stream's size and extents are checked on their own.
+/// Only odd, not errors (macOS wrote such inodes on a real disk): a wrong used size when the fields are in order, under 8 stray
+/// bytes after them when it is right, and the flags of the data stream. Reader and writer do not rely on these.
 fn xfield_problem(v: &[u8]) -> std::result::Result<XFieldFacts, String> {
     use inode_xfield as x;
     const BASE: usize = 92;

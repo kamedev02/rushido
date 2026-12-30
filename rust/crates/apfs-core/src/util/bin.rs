@@ -76,10 +76,8 @@ pub fn utf8z(s: &[u8]) -> String {
 pub const NAME_ESCAPE_FIRST: char = '\u{F680}';
 pub const NAME_ESCAPE_LAST: char = '\u{F6FF}';
 
-/// A file name (UTF-8, NUL-terminated or not). Valid UTF-8 is the same as [`utf8z`]; every byte of an invalid sequence
-/// (always ≥ 0x80) becomes U+F600 + byte, so two different invalid names in one folder never collapse to the same name.
-/// A valid Mac name may also carry characters from this range: both can map to the same string → the range counts as an
-/// "odd name" (`WindowsNameMap::is_odd`), and the full check treats invalid UTF-8 as an error (it never reaches the writer).
+/// A file name (UTF-8, NUL-terminated or not). Each byte of an invalid sequence becomes U+F600 + byte, so that two invalid
+/// names in a folder stay different.
 pub fn utf8_name_z(s: &[u8]) -> String {
     let s = until_nul(s);
     if let Ok(v) = std::str::from_utf8(s) {

@@ -101,9 +101,8 @@ pub struct ApfsVolume {
     inodes: LruCache<u64, Arc<Inode>>,
     dir_capacity: usize,
     dirs: LruCache<u64, Arc<DirectoryIndex>>,
-    /// The compact index of the last folder that does not fit in the folder cache (500,000 entries or more): one slot, a
-    /// new one replaces the old. Without it every name lookup in such a folder rescanned and reindexed the whole folder
-    /// (O(n²) in Explorer).
+    /// The compact index of the last folder too large for the folder cache (500,000 entries or more), so that name lookups do not
+    /// scan it again.
     large_dir: Mutex<Option<(u64, Arc<DirectoryIndex>)>>,
     extents: LruCache<u64, Arc<[FileExtent]>>,
     session_scan: RwLock<Option<SessionScan>>,
@@ -238,10 +237,8 @@ impl ApfsVolume {
         })
     }
 
-    /// Releases the encrypted volume's crypto (AES keys derived from the VEK) — 1.9.1. Whoever opened the volume releases
-    /// it: the read-only drive on detach, the write session's view when the session ends, the full check and the command
-    /// line when done. Encrypted nodes and data cannot be read afterwards. No effect on an unencrypted volume; several calls
-    /// are harmless.
+    /// Releases the AES keys of an encrypted volume; its nodes and data cannot be read afterwards. Whoever opened the volume calls
+    /// it. No effect on an unencrypted volume.
     pub fn release_key(&self) {
         if let Some(c) = &self.data.crypto {
             c.release();
@@ -433,9 +430,7 @@ impl ApfsVolume {
         Ok(self.directory(dir_id)?.entries())
     }
 
-    /// The whole folder is scanned once and indexed by name; later lookups are O(1). A large folder that does not fit in
-    /// the cache is kept with a compact index in a single slot. Built outside the lock: the same folder may be built twice
-    /// (harmless).
+    /// The folder's index, built by one scan and cached. Built outside the lock: twice at the same time is harmless.
     pub fn directory(&self, dir_id: u64) -> Result<Arc<DirectoryIndex>> {
         if let Some(d) = self.cached_dir(dir_id) {
             return Ok(d);
@@ -639,9 +634,7 @@ impl ApfsVolume {
         Ok(Box::new(self.file_reader(extents, inode.data_size, inode.private_id)?))
     }
 
-    /// The file's size as shown to the user. For a compressed file the decoded size: the inode's uncompressed_size (with
-    /// INODE_HAS_UNCOMPRESSED_SIZE) or the decmpfs header. 0 when unreadable (the file still shows in the list). I/O errors
-    /// propagate.
+    /// The file's size as shown to the user; decoded size for a compressed file, 0 when unreadable. I/O errors propagate.
     pub fn file_size(&self, inode: &Inode) -> Result<u64> {
         Ok(self.raw_file_size(inode)?.min(MAX_FILE_SIZE))
     }
@@ -725,10 +718,8 @@ pub struct VolumeOpenResult {
 }
 
 impl ApfsContainer {
-    /// Opens every volume of the container. Volumes that fail come back with their error; one corrupt volume does not
-    /// affect the others. For encrypted volumes `password_provider` is called (without it they fail with Encrypted).
-    /// `keys`: already unlocked volume keys; a volume whose UUID matches a key is not asked for a password. I/O errors end
-    /// the whole call.
+    /// Opens every volume of the container; one that fails comes back with its error, only I/O errors end the call.
+    /// `password_provider` is asked for encrypted volumes, unless one of `keys` has the volume's UUID.
     pub fn open_volumes(
         self: &Arc<Self>,
         password_provider: Option<PasswordProvider<'_>>,
@@ -738,9 +729,7 @@ impl ApfsContainer {
         let mut uuids: std::collections::HashMap<Uuid, u64> = std::collections::HashMap::new();
         for (i, &oid) in self.superblock().fs_oids.iter().enumerate() {
             let attempt = (|| -> Result<ApfsVolume> {
-                // A volume UUID is unique in the container (1.9.1): keys and passwords are matched by UUID, so a second
-                // volume with the same UUID (another oid) would have been tried with the first one's key. A repeat of the
-                // same oid is another matter (the service mounts it once).
+                // Keys and passwords are matched by UUID: a second volume with the same one would be tried with the first one's key
                 let uuid = match self.volume_uuid(oid) {
                     Ok(u) => Some(u),
                     Err(e) if e.code == ErrorCode::IoError => return Err(e),

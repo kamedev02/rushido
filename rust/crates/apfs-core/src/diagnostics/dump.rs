@@ -1,7 +1,5 @@
-//! `apfs dump`: the container's internal structure as text (container superblock, checkpoint, space manager, free
-//! queues, reaper, object map, volume superblocks). Used while developing write support to compare the structures
-//! macOS and our writer produce. Read-only; inconsistencies are written with a "PROBLEM:" prefix. Lines go to `out` as
-//! they are produced (an I/O error stops the dump after what was already written).
+//! The container's internal structure as text, to compare what macOS and our writer produce. Read-only; inconsistencies are
+//! prefixed with "PROBLEM:".
 
 use std::sync::Arc;
 

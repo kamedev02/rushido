@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Check
+        working-directory: rust
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Test
+        working-directory: rust
+        run: cargo test --workspace --locked
+
+      - name: Build
+        working-directory: rust
+        run: cargo build --release --locked -p rushido -p rushido-tool
+
+      - name: Package
+        id: package
+        run: |
+          $meta = cargo metadata --manifest-path rust/Cargo.toml --no-deps --format-version 1 | ConvertFrom-Json
+          $version = ($meta.packages | Where-Object name -eq 'rushido').version
+          $tag = "v$version-build.$env:GITHUB_RUN_NUMBER"
+          $name = "RuShido-$tag-windows-x64"
+          New-Item -ItemType Directory $name | Out-Null
+          Copy-Item rust/target/release/rushido.exe, rust/target/release/rushido-tool.exe, LICENSE, THIRD_PARTY_NOTICES.md, README*.md $name
+          Compress-Archive "$name/*" "$name.zip"
+          $hash = (Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name.zip" | Set-Content "$name.zip.sha256"
+          "tag=$tag", "name=$name" | Add-Content $env:GITHUB_OUTPUT
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.package.outputs.tag }}
+          NAME: ${{ steps.package.outputs.name }}
+        run: gh release create $env:TAG "$env:NAME.zip" "$env:NAME.zip.sha256" --target $env:GITHUB_SHA --title "RuShido $env:TAG" --generate-notes --latest

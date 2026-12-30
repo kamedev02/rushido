@@ -1,9 +1,7 @@
-//! The channel between the service and the app: the named pipe `\\.\pipe\RuShido`. One JSON line request, one JSON line
-//! reply per connection (port of the idea of `Apfs.Windows/Ipc/Protocol.cs`, with a smaller protocol).
+//! The channel between the service and the app: the named pipe `\\.\pipe\RuShido`, one JSON line each way per connection.
 //!
-//! Who may connect: SYSTEM, Administrators and interactive (logged-on) users; network clients are refused. The app only
-//! talks to a server in the services session (0) or in its own session, so another user cannot pose as the service to
-//! catch a password.
+//! SYSTEM, Administrators and logged-on users may connect, network clients not. The app only talks to a server in session 0 or
+//! its own, so another user cannot pose as the service to catch a password.
 
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};

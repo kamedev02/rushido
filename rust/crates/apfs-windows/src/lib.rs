@@ -1,7 +1,5 @@
-//! Windows-only pieces of RuShido (port of `Apfs.Windows`): physical disk access and disk enumeration.
-//!
-//! This crate talks to Win32 directly, so `unsafe` is allowed here (the core crate forbids it). Every unsafe block is a
-//! single Win32 call with buffers owned by the caller.
+//! Windows-only pieces of RuShido: physical disk access and disk enumeration. `unsafe` is allowed here for the Win32 calls (the
+//! core crate forbids it).
 
 #![cfg(windows)]
 

@@ -1,12 +1,9 @@
-//! A write session shared by the drives of one container: the lock around it, the periodic commit and the rules when
-//! nothing more may be written.
+//! A write session shared by the drives of one container.
 //!
 //! - Changes become durable every [`COMMIT_EVERY`], on a program's flush, and when the session is saved.
-//! - A fault (a commit or a change that stopped half way, or a panic) is final: nothing more goes to the disk, the owner
-//!   sees it in [`SharedSession::fault`] and must drop the drives and [`abandon`](SharedSession::abandon) the session. The
-//!   disk then opens in its last committed state.
-//! - After a pause ([`RECHECK_AFTER`], sleep included) the disk is read again before anything is written: if it was
-//!   changed elsewhere (a Mac) meanwhile, the session faults instead of writing over it.
+//! - A fault is final: nothing more goes to the disk. The owner sees it in [`SharedSession::fault`], drops the drives and calls
+//!   [`abandon`](SharedSession::abandon); the disk opens in its last committed state.
+//! - After a pause ([`RECHECK_AFTER`], sleep included) the disk is read again first: if a Mac changed it, the session faults.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak, mpsc};
@@ -318,9 +315,8 @@ impl SharedSession {
     }
 }
 
-/// The computer goes to sleep: every session saves now. One that does not manage in time is cut off from its disk, so
-/// that a commit half done before the sleep cannot go on after it (the disk may have been on a Mac meanwhile). Sessions
-/// that saved go on after the wake-up, once the disk was checked (`make_sure`).
+/// The computer goes to sleep: every session saves now. One that does not manage in time is cut off from its disk, which may be
+/// on a Mac before the wake-up.
 pub fn suspend_all() {
     let live: Vec<Arc<SharedSession>> = LIVE.lock().unwrap_or_else(|e| e.into_inner()).iter().filter_map(Weak::upgrade).collect();
     let (tx, rx) = mpsc::channel();

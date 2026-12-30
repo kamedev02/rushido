@@ -7,9 +7,8 @@ use crate::error::{ApfsError, Result};
 use crate::t;
 use crate::util::{bin, fletcher64};
 
-/// A B-tree's format: subtype, storage kind (physical/virtual/ephemeral), fixed key/value sizes and order. In fixed-size
-/// trees (omap, free queue) the table of contents is reserved up front for as many records as a node can hold and records
-/// are 8-byte aligned; in variable-size trees the table grows in steps of 16 entries and records are packed.
+/// A B-tree's format. Fixed-size trees reserve the table of contents for as many records as a node can hold and align records
+/// to 8 bytes; in variable-size trees the table grows by 16 entries and records are packed.
 #[derive(Clone, Copy)]
 pub struct TreeShape {
     pub subtype: u32,

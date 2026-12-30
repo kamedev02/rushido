@@ -25,14 +25,14 @@ exist only in iCloud cannot be opened: download them on the Mac first.
 You need 64-bit Windows 10 or 11 and [WinFsp](https://winfsp.dev/rel/).
 
 1. Install WinFsp (the `.msi` file).
-2. [Build](#build) `rushido.exe` and open it.
+2. Download the `.zip` from [Releases](../../releases/latest), unpack it and open `rushido.exe`. (Or [build](#build) it.)
 3. Click **Install service**. Windows asks for administrator rights.
 4. Plug in the Mac disk. It appears in Explorer after a few seconds.
 
 `rushido --help` lists the commands for the command line.
 
 ## Build
-You need [Rust](https://rustup.rs) 1.85 or later and the Visual Studio C++ build tools with the Windows SDK.
+You need [Rust](https://rustup.rs) 1.96 or later and the Visual Studio C++ build tools with the Windows SDK.
 
 ```
 cd rust
@@ -49,6 +49,8 @@ The program is `rust/target/release/rushido.exe`.
 | `apfs-mount` | Drives in Explorer, through WinFsp |
 | `rushido` | The window and the background service |
 | `rushido-tool` | Command line tool to examine disk images |
+
+Every push to `main` is tested, built and published as a release (`.github/workflows/release.yml`).
 
 Texts are written side by side in the three languages: `tr!("tiếng Việt", "English", "中文")` in Rust and `Tr.t(…)` in the `.slint` files.
 

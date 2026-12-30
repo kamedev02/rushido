@@ -1,8 +1,7 @@
-//! The languages of RuShido's own texts: Vietnamese, English and Simplified Chinese, written side by side with
-//! [`tr!`](crate::tr) so that none can be missing. (The texts of the core, ported from Hashido, are in [`crate::text`].)
+//! The languages of RuShido's own texts, written side by side with [`tr!`](crate::tr) so that none can be missing. (The texts
+//! of the core are in [`crate::text`].)
 //!
-//! The window sets the language of its process. The service answers windows of several users: it takes the language from
-//! each request ([`with`]) and keeps what it has to say later in all of them ([`Msg`]).
+//! The service answers each request in its language ([`with`]) and keeps later messages in all of them ([`Msg`]).
 
 use std::cell::Cell;
 use std::sync::atomic::{AtomicU8, Ordering};

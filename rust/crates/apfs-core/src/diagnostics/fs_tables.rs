@@ -1,8 +1,6 @@
-//! What the full check keeps of a volume's file system: flat tables sorted by id instead of maps of objects. A disk with
-//! millions of files needs a few hundred bytes per file this way.
+//! What the full check keeps of a volume's file system: flat tables sorted by id, a few hundred bytes per file.
 //!
-//! The records come in key order, so ids normally arrive sorted and a table is filled by appending. On a damaged tree they
-//! may not: [`FsTables::sort`] puts them in order once the scan is over, as a map would have.
+//! Records normally arrive sorted, so tables are filled by appending; [`FsTables::sort`] repairs the order of a damaged tree.
 
 use crate::volume::records::Inode;
 

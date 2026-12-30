@@ -1,5 +1,5 @@
-//! Mounting APFS volumes as Windows drives through WinFsp (port of `Apfs.Mount`): read-only
-//! ([`Mount::start`]) or, on a write session, writable ([`Mount::start_writable`]).
+//! Mounting APFS volumes as Windows drives through WinFsp: read-only ([`Mount::start`]) or, on a write session, writable
+//! ([`Mount::start_writable`]).
 
 #![cfg(windows)]
 
@@ -96,9 +96,7 @@ impl Mount {
             | VP_PERSISTENT_ACLS
             | VP_READ_ONLY_VOLUME
             | VP_PASS_QUERY_DIRECTORY_FILE_NAME
-            // One context per open handle (`Node`, freed in `close`). Without this flag WinFsp passes the context of the
-            // file's FIRST open to every handle and to every Close: a file opened twice at once (Explorer copying) was
-            // freed twice — heap corruption that killed the service.
+            // One context per open handle. Without this flag every handle gets the FIRST one: a file opened twice was freed twice.
             | VP_UM_FILE_CONTEXT_IS_USER_CONTEXT2
             | if volume.is_case_insensitive() { 0 } else { VP_CASE_SENSITIVE_SEARCH };
         params.flags2 = VP2_VOLUME_INFO_TIMEOUT_VALID | VP2_DIR_INFO_TIMEOUT_VALID | VP2_SECURITY_TIMEOUT_VALID;
@@ -108,9 +106,8 @@ impl Mount {
         Self::attach(State::ReadOnly(state), &params, fs::interface(), mount_point)
     }
 
-    /// Mounts the volume `oid` of a write session, writable. The volume's writer must have been opened
-    /// ([`SharedSession::open`] opens them all). The session outlives the mount: whoever owns it saves or abandons it
-    /// after dropping the mounts.
+    /// Mounts the volume `oid` of a write session, writable. The owner of the session saves or abandons it after dropping the
+    /// mounts.
     pub fn start_writable(
         session: Arc<SharedSession>,
         oid: u64,

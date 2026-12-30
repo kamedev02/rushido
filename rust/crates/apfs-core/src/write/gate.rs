@@ -1,22 +1,14 @@
-//! The write gate: the check made before writing to a container starts. If even one rule fails the disk stays read-only.
+//! The write gate: if even one rule fails the disk stays read-only.
 //!
-//! Rules:
-//! * EVERY volume in the container has no snapshot, no seal and no role or the User role (the space manager is shared, so
-//!   sibling volumes matter too). Exception: an "Update" volume (macOS puts one, for its software updates, even on external
-//!   data disks) next to a writable volume does not cause a refusal: it stays untouched, like a locked volume — the session
-//!   does not open its writer and a commit only rewrites the volumes that were written. Every other rule holds for it too;
-//! * an encrypted volume (1.2.0) only with: software encryption with a single key (fs flags exactly ONEKEY), NX_CRYPTO_SW on
-//!   the container, no/finished encryption change (er_state 0, no ENC_ROLLED, no encryption/key-rolling flag in the omap), no
-//!   per-file keys (crypto_state) and a clean full check with the key;
-//! * such a volume whose key was not given (locked) does not cause a refusal when the container has at least one writable
-//!   volume (unencrypted or with its key given): it goes into [`GateResult::locked_volumes`] and stays untouched (1.7.0); when
-//!   all are locked → refused;
-//! * no quota on any volume, no reserve on any volume of a multi-volume container (the writer ignores quotas and honours the
-//!   reserve only for its own volume);
+//! * EVERY volume (they share the space manager) has no snapshot, no seal, no quota, and no role or the User role. An "Update"
+//!   volume next to a writable one is allowed and stays untouched;
+//! * an encrypted volume only with single-key software encryption (ONEKEY), no encryption change in progress, no per-file keys
+//!   and a clean full check with the key. A locked one next to a writable volume is allowed and stays untouched
+//!   ([`GateResult::locked_volumes`]);
+//! * no reserve on any volume of a multi-volume container (the writer honours it only for its own volume);
 //! * no Fusion, contiguous checkpoint rings, 4096-byte blocks, no unknown feature bit, no chunk-info address block (CAB);
-//! * the newest checkpoint is in use (it did not fall back to an older one), the reaper is idle;
-//! * the full check's memory estimate is within the budget ([`full_check::memory_estimate`]) and the full checker
-//!   ([`full_check::run`]) gives 0 errors.
+//! * the newest checkpoint is in use, the reaper is idle;
+//! * the full check ([`full_check::run`]) fits in the memory budget and gives 0 errors.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -44,14 +36,12 @@ pub struct LockedVolume {
 pub struct GateResult {
     pub allowed: bool,
     pub reasons: Vec<String>,
-    /// In the SAME order and length as `reasons`, each reason's text resource key (e.g. "Gate.Snapshots"). Reporting uses
-    /// this instead of the text: the key does not depend on the language and carries no placeholder values such as a volume
-    /// name.
+    /// The text key of each entry of `reasons`, in the same order (e.g. "Gate.Snapshots").
     pub reason_keys: Vec<String>,
     pub grant: Option<WriteGrant>,
     pub report: Option<CheckReport>,
     /// When allowed, the encrypted volumes that STAY locked because their key was not given (index in the container + name).
-    /// They are not written and their writers are not opened; the container's other volumes can be written (1.7.0).
+    /// They are not written and their writers are not opened; the container's other volumes can be written.
     pub locked_volumes: Vec<LockedVolume>,
 }
 
@@ -91,13 +81,13 @@ pub fn evaluate_with_progress(c: &Arc<ApfsContainer>, keys: &[VolumeKey], progre
     if !c.warnings.is_empty() {
         reasons.push(("Gate.OpenWarnings", u!("Gate.OpenWarnings")));
     }
-    // A partition overlapping a non-APFS partition in the GPT (1.9.1): the writer could write into the other partition's
+    // A partition overlapping a non-APFS partition in the GPT: the writer could write into the other partition's
     // data; refused before the full check
     if c.partition_overlaps_other {
         reasons.push(("Gate.Inconsistent", u!("Gate.Inconsistent")));
     }
     // The writer does not open a container with chunk-info address blocks (above ~7 TB): refused BEFORE a full check that
-    // could take hours on a big disk (1.9.1). When the space manager cannot be read the full check reports it.
+    // could take hours on a big disk. When the space manager cannot be read the full check reports it.
     let cab = (|| -> Result<bool> {
         let cp = Arc::new(Checkpoint::of(c)?);
         Ok(cp.is_valid() && Spaceman::read(&cp)?.main.cab_count != 0)
@@ -195,7 +185,7 @@ pub fn evaluate_with_progress(c: &Arc<ApfsContainer>, keys: &[VolumeKey], progre
     }
 
     // The full check's memory grows with the number of objects on the disk: do not start it at all when it would exceed the
-    // budget (1.9.1)
+    // budget
     let (needed, budget) = full_check::memory_estimate(c)?;
     if needed > budget {
         return Ok(refused(vec![("Gate.TooManyFiles", u!("Gate.TooManyFiles"))], None));

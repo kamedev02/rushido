@@ -1,6 +1,5 @@
-//! Block devices. Every read of the disk goes through [`BlockDevice`], which deliberately has **no write method**: writing
-//! goes only through the separate [`WritableBlockDevice`], and every type implementing it can only be built with a
-//! [`WriteGrant`] (a device that writes without passing the write gate cannot be created).
+//! Block devices. Reads go through [`BlockDevice`], which deliberately has **no write method**. Every [`WritableBlockDevice`]
+//! needs a [`WriteGrant`] to be built.
 
 mod file_image;
 mod offset;
@@ -61,9 +60,7 @@ impl<T: WritableBlockDevice + ?Sized> WritableBlockDevice for Arc<T> {
     }
 }
 
-/// Permission to write: produced only by the write gate (`write::gate`) when the container passes its check. Carries the
-/// container (UUID) and checkpoint (xid) it was issued for; when the write session opens, the disk must not have changed
-/// since then.
+/// Permission to write, produced only by the write gate (`write::gate`) for one container (UUID) at one checkpoint (xid).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WriteGrant {
     container_uuid: Uuid,

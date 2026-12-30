@@ -22,6 +22,10 @@ Cập nhật: 2026-12-30. Người dùng giao tiếp bằng **tiếng Việt**.
 - `VolumeStatus` có thêm `total`/`free`: dịch vụ bản cũ không gửi, khi đó thanh dung lượng ẩn.
 - Xem giao diện không cần ổ Mac: đặt `RUSHIDO_SHOTS=<thư mục có sẵn>` rồi chạy `cargo test -p rushido`, test `every_tab_draws` ghi ảnh `.ppm` của mọi tab.
 
+## Release (từ 2026-12-30)
+- Mỗi lần push hoặc merge vào `main`, `.github/workflows/release.yml` chạy clippy, test, build rồi tạo release `v<version>-build.<số lần chạy>`. Phiên bản lấy từ `rust/Cargo.toml`.
+- Comment trong code: ngắn, chỉ ghi điều code không tự nói được; không ghi lịch sử phiên bản.
+
 ## Ngôn ngữ (từ 2026-12-30)
 - Tiếng Việt, Anh, Trung giản thể, viết cạnh nhau: `tr!("vi", "en", "zh", …)` trong Rust (`apfs-core/src/lang.rs`), `Tr.t("vi", "en", "zh")` trong `.slint`. Câu mới phải có đủ ba bản.
 - Cửa sổ đặt ngôn ngữ cho tiến trình của nó và gửi kèm trong mỗi yêu cầu (`Request.lang`); dịch vụ trả lời theo ngôn ngữ đó (`lang::with`). Câu phải lưu lại để hiện sau thì dùng `Msg` (giữ cả ba bản).

@@ -1,16 +1,12 @@
 //! File data. Rules:
-//! * Durable data is never changed in place: a written range goes to new blocks and the old blocks are released by
-//!   dropping their reference count (a clone's sibling keeps its data). Only blocks allocated in this transaction are
-//!   updated in place.
-//! * Extents run from 0 without gaps; a hole = an extent with physical address 0. Allocated size = the sum of the extents
-//!   (holes included); hole bytes are in the SPARSE_BYTES field and the INODE_IS_SPARSE flag.
-//! * Every data block has a physical extent record in the extentref tree (owner = data stream id, reference count).
-//! * The bytes of the last block after the end of file are always zero (zeroed on truncation). While a file grows, zeros
-//!   are read from the old end to the new one: allocated blocks past the end of file (macOS's preallocation) become a
-//!   hole and a dirty last block is rewritten (`plan_stale_zeroing`).
-//! * On an encrypted volume (ONEKEY) every data extent carries a crypto_id: a newly written block gets crypto_id = the
-//!   physical block it was first written to (macOS's rule); the right part of a split extent gets +k; merging only when
-//!   the crypto_ids are consecutive too. Data tweak = crypto_id × (block/512) + unit.
+//! * Durable data is never changed in place: a written range goes to new blocks and the old ones lose a reference (a clone
+//!   keeps its data). Only blocks allocated in this transaction are updated in place.
+//! * Extents run from 0 without gaps; a hole is an extent with physical address 0 and counts in the allocated size.
+//! * Every data block has a physical extent record in the extentref tree.
+//! * The bytes after the end of file in the last block are zero, and a growing file reads zeros from its old end on
+//!   (`plan_stale_zeroing`).
+//! * On an encrypted volume a new block's crypto_id is its physical address; splitting adds the offset, and extents merge only
+//!   when the crypto_ids are consecutive too.
 
 use zeroize::{Zeroize, Zeroizing};
 
@@ -74,10 +70,8 @@ impl Phys {
 /// FEXT_CRYPTO_ID_IS_TWEAK: the crypto_id field is a tweak (macOS puts it on every data extent of a ONEKEY volume).
 pub const FEXT_CRYPTO_ID_IS_TWEAK: u8 = 0x1;
 
-/// Extension zeroing. macOS may allocate blocks past the end of file (preallocation); their content was never zeroed
-/// (another, deleted file's data). When the file grows that area becomes visible: full blocks after the old end become a
-/// hole (blocks released, no write); when the old last block is partly used and the bytes after the end are not zero,
-/// that block is written to a new block with its tail zeroed.
+/// Zeroing when a file grows: blocks that macOS allocated past the end of file hold another file's old data. Full blocks become
+/// a hole; a dirty tail of the old last block is zeroed in a new copy.
 pub(super) struct StalePlan {
     hole_from: u64,
     hole_to: u64,
@@ -246,9 +240,8 @@ impl VolumeHandle<'_> {
         Ok(())
     }
 
-    /// The end of the unbroken stretch of a [blk, last) write that goes to new blocks: the first block allocated in this
-    /// transaction (written in place) or `last`. Allocation goes stretch by stretch: the blocks allocated match exactly
-    /// what the check counted (`new_blocks_plan`).
+    /// The end of the stretch from `blk` that goes to new blocks: the first block allocated in this transaction, or `last`. Must
+    /// match the count of `new_blocks_plan`.
     fn segment_end(&self, exts: &[Ext], blk: u64, last: u64) -> u64 {
         for x in exts {
             // sorted by start, non-overlapping: the first block found is the smallest
@@ -410,10 +403,8 @@ impl VolumeHandle<'_> {
 
     // ---- Past the old end of file on extension ----
 
-    /// In the check phase (nothing changes): the plan for the old area that becomes visible as a file of `size` bytes
-    /// grows; `None` when there is nothing to zero. `up_to`: the end (block) of the area the operation does not rewrite
-    /// itself (the new block count when growing the size; the first block of a write — that block is put into the buffer
-    /// reading zeros after the end of file).
+    /// Check phase: what to zero when a file of `size` bytes grows, if anything. `up_to`: the first block the operation rewrites
+    /// itself, or the new block count.
     fn plan_stale_zeroing(&mut self, exts: &[Ext], size: u64, up_to: u64) -> Result<Option<StalePlan>> {
         let bs = self.bs();
         let alloc_end = exts.last().map_or(0, Ext::end);
@@ -584,11 +575,8 @@ impl VolumeHandle<'_> {
         Ok(n)
     }
 
-    /// Writes to the file (extending it when needed). Partial first/last blocks are completed with the existing content;
-    /// the blocks go to new blocks through `replace_blocks`. The new blocks needed are compared with the free space first
-    /// (DiskFull with nothing changed when they do not fit). `keep_mod_time`: the modification time does not change (the
-    /// change time is still "now") — on Windows, once a handle's write time is set explicitly, later writes through that
-    /// handle do not update it (NTFS).
+    /// Writes to the file, extending it when needed; DiskFull changes nothing. `keep_mod_time`: the modification time stays, as on
+    /// NTFS once a handle has set it explicitly.
     pub fn write(&mut self, id: u64, offset: u64, data: &[u8], keep_mod_time: bool) -> Result<()> {
         if data.is_empty() {
             return Ok(());
@@ -636,10 +624,8 @@ impl VolumeHandle<'_> {
         })
     }
 
-    /// Replaces the content of logical blocks [first, first + buf/block) with `buf` (whole blocks) and sets the size to
-    /// `new_size`. Blocks allocated in this transaction are written in place, the others to new blocks. Change phase: the
-    /// caller must have checked the new block need (`ensure_space`, `new_blocks_plan`); `exts` is the stream's current
-    /// extent list (updated in place).
+    /// Change phase: replaces whole logical blocks from `first` with `buf` and sets the size. Blocks allocated in this transaction
+    /// are written in place, the others to new blocks. The caller has checked the space; `exts` is updated.
     fn replace_blocks(&mut self, id: u64, stream_id: u64, exts: &mut Vec<Ext>, first: u64, buf: &[u8], new_size: u64) -> Result<()> {
         let bs = self.bs();
         let last = first + buf.len() as u64 / bs;
@@ -680,11 +666,9 @@ impl VolumeHandle<'_> {
         self.update_stream(id, ino, new_size, exts)
     }
 
-    /// Changes the file size: truncation releases the trailing blocks and zeroes the rest of the last block; extension
-    /// adds a hole. The zeroed last partial block on truncation is written to a new block: that block is checked first
-    /// (DiskFull with nothing changed on a full disk). Cut blocks allocated in this transaction free at once and count
-    /// towards that block. A truncation that frees space may use the reserve, a sparse extension only grows metadata.
-    /// `keep_mod_time`: see [`write`](Self::write).
+    /// Changes the file size: truncation releases blocks and writes the last partial block, zeroed, to a new one; extension adds a
+    /// hole. DiskFull changes nothing. A truncation that frees space may use the reserve. `keep_mod_time`: see
+    /// [`write`](Self::write).
     pub fn set_size(&mut self, id: u64, new_size: u64, keep_mod_time: bool) -> Result<()> {
         // Check (nothing changes; see mutate)
         let ino = self.require_writable_file(id)?;
@@ -716,9 +700,7 @@ impl VolumeHandle<'_> {
             cost = extend_cost(mergeable_pairs(&exts));
         }
 
-        // On truncation the bytes of the last partial block after the end of file must be zeroed (so they do not show
-        // after a later extension). A hole block is zero already. Its content (up to the new end) is read before the
-        // change.
+        // The rest of the last partial block must be zeroed, or it would show after a later extension
         let last_block = new_size / bs;
         let mut tail: Option<Zeroizing<Vec<u8>>> = None;
         let mut data = 0;
@@ -783,9 +765,8 @@ impl VolumeHandle<'_> {
         })
     }
 
-    /// Whether the stream `private_id` names may be ANOTHER file's: the file has no stream field, but its id is not its
-    /// own or a stream of that id exists. macOS leaves the clone of an empty or compressed file so, without counting it
-    /// in the stream's reference count: such a stream must not be written, released or counted down through this file.
+    /// Whether the stream `private_id` names may be ANOTHER file's. macOS leaves the clone of an empty or compressed file so,
+    /// without counting it as an owner: such a stream must not be written or released through this file.
     pub(super) fn may_share_stream_id(&self, id: u64, ino: &InodeRecord) -> Result<bool> {
         Ok(ino.dstream().is_none()
             && (ino.private_id != id || self.fs_get(&records::key(ino.private_id, JType::DstreamId, 0))?.is_some()))

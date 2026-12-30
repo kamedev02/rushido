@@ -1,13 +1,8 @@
-//! Read-ahead for files read from start to end (a copy).
+//! Read-ahead for files read from start to end (a copy): Windows asks for 256 KiB at a time, the disk is read in [`CHUNK`]-sized
+//! pieces. Reads out of order go straight to the disk.
 //!
-//! Windows asks for a copied file in 256 KiB pieces, one after the other, and each piece crosses kernel → WinFsp → here →
-//! disk and back. Here, from the second piece read in order, the file is read in [`CHUNK`]-sized pieces: one disk request
-//! for sixteen of Windows' pieces, the other fifteen are served from memory.
-//!
-//! Everything happens in the caller's thread, one request at a time (no reads in the background, as in the C# version):
-//! a USB hard disk behind a cheap bridge can drop off the bus when it gets several requests at once.
-//!
-//! Reads out of order (a thumbnail, a media player seeking) go straight to the disk.
+//! There are no reads in the background: a USB disk behind a cheap bridge can drop off the bus when it gets several requests at
+//! once.
 
 use std::sync::{Arc, Mutex};
 
