@@ -23,7 +23,7 @@ Cập nhật: 2026-12-30. Người dùng giao tiếp bằng **tiếng Việt**.
 - Xem giao diện không cần ổ Mac: đặt `RUSHIDO_SHOTS=<thư mục có sẵn>` rồi chạy `cargo test -p rushido`, test `every_tab_draws` ghi ảnh `.ppm` của mọi tab.
 
 ## Release (từ 2026-12-30)
-- Mỗi lần push hoặc merge vào `main`, `.github/workflows/release.yml` chạy clippy, test, build rồi tạo release `v<version>-build.<số lần chạy>`. Phiên bản lấy từ `rust/Cargo.toml`.
+- Mỗi lần push hoặc merge vào `main` (trừ khi chỉ đổi `site/`, file `.md` hoặc `pages.yml`; cần thì chạy tay ở tab Actions), `.github/workflows/release.yml` chạy clippy, test, build rồi tạo release `v<version>-build.<số lần chạy>`. Phiên bản lấy từ `rust/Cargo.toml`.
 - Báo bản mới: `update.rs` so tag mới nhất trên GitHub với phiên bản + `RUSHIDO_BUILD` (số lần chạy workflow, đặt lúc build). Bản build tay không có số này nên chỉ báo khi phiên bản cao hơn. Đổi dạng tag trong `release.yml` thì phải sửa `Release::from_tag`. Test thật với GitHub: `cargo test -p rushido github_answers -- --ignored`.
 - Trang web: `site/` (`template.html`, chữ ba ngôn ngữ trong `texts.json`), `python site/build.py [owner/repo]` tạo `_site/`; `.github/workflows/pages.yml` đưa lên GitHub Pages khi `site/` thay đổi trên `main`. Repo phải bật Settings → Pages → Source: GitHub Actions.
 - Comment trong code: ngắn, chỉ ghi điều code không tự nói được; không ghi lịch sử phiên bản.

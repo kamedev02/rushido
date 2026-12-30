@@ -3,6 +3,8 @@ name: Release
 on:
   push:
     branches: [main]
+    # Users are told about every release: none for the website or the documents alone
+    paths-ignore: [site/**, '**.md', .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
