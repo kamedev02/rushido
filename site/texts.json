@@ -33,6 +33,7 @@
     ],
     "unsigned": "The program is not code-signed, so Windows may show a SmartScreen warning. Each release comes with a SHA-256 file to check your download.",
     "license": "RuShido is free software under the GPL-3.0, a rewrite in Rust of <a href=\"https://github.com/ErsinZorba/Hashido\">Hashido</a> by Ersin Zorba. <a href=\"{{repo}}\">Source code</a>, <a href=\"{{repo}}/issues\">report a problem</a>.",
+    "support": "RuShido takes no donations. If it helps you, please <a href=\"https://github.com/sponsors/ErsinZorba\">support Ersin Zorba</a>, the author of Hashido.",
     "winfsp": "Uses <a href=\"https://github.com/winfsp/winfsp\">WinFsp - Windows File System Proxy</a>, Copyright (C) Bill Zissimopoulos."
   },
   "vi": {
@@ -69,6 +70,7 @@
     ],
     "unsigned": "Chương trình chưa có chữ ký số nên Windows có thể hiện cảnh báo SmartScreen. Mỗi bản phát hành có kèm file SHA-256 để bạn đối chiếu file đã tải.",
     "license": "RuShido là phần mềm tự do theo giấy phép GPL-3.0, viết lại bằng Rust từ <a href=\"https://github.com/ErsinZorba/Hashido\">Hashido</a> của Ersin Zorba. <a href=\"{{repo}}\">Mã nguồn</a>, <a href=\"{{repo}}/issues\">báo lỗi</a>.",
+    "support": "RuShido không nhận tiền ủng hộ. Nếu thấy hữu ích, hãy <a href=\"https://github.com/sponsors/ErsinZorba\">ủng hộ Ersin Zorba</a>, tác giả của Hashido.",
     "winfsp": "Sử dụng <a href=\"https://github.com/winfsp/winfsp\">WinFsp - Windows File System Proxy</a>, Copyright (C) Bill Zissimopoulos."
   },
   "zh": {
@@ -105,6 +107,7 @@
     ],
     "unsigned": "程序尚未进行代码签名，Windows 可能会显示 SmartScreen 警告。每个版本都附有 SHA-256 文件，可用于核对下载内容。",
     "license": "RuShido 是基于 GPL-3.0 许可的自由软件，是 Ersin Zorba 的 <a href=\"https://github.com/ErsinZorba/Hashido\">Hashido</a> 的 Rust 重写版。<a href=\"{{repo}}\">源代码</a>，<a href=\"{{repo}}/issues\">报告问题</a>。",
+    "support": "RuShido 不接受捐款。如果它对您有帮助，请<a href=\"https://github.com/sponsors/ErsinZorba\">支持 Hashido 的作者 Ersin Zorba</a>。",
     "winfsp": "使用 <a href=\"https://github.com/winfsp/winfsp\">WinFsp - Windows File System Proxy</a>，Copyright (C) Bill Zissimopoulos。"
   }
 }

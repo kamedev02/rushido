@@ -39,6 +39,10 @@ cargo test --workspace
 
 程序位于 `rust/target/release/rushido.exe`。
 
+## 支持
+
+RuShido 不接受捐款。如果它对您有帮助，请[支持 Hashido 的作者 Ersin Zorba](https://github.com/sponsors/ErsinZorba)。
+
 ## 许可
 仅限 GNU 通用公共许可证第 3 版，见 [LICENSE](LICENSE)。Hashido：Copyright (C) 2026 Ersin Zorba。其他组件见
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

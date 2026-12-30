@@ -160,7 +160,7 @@ export component SupportPage inherits VerticalLayout {
     callback copy(string);
     callback copy-diagnostics();
     spacing: 16px;
-    PageHeader { title: Tr.t("Ủng hộ", "Support", "支持"); subtitle: Tr.t("RuShido miễn phí và mã nguồn mở. Mọi sự giúp đỡ đều quý.", "RuShido is free and open source. Every bit of help counts.", "RuShido 免费且开源。感谢您的每一份支持。"); }
+    PageHeader { title: Tr.t("Ủng hộ", "Support", "支持"); subtitle: Tr.t("RuShido miễn phí và không nhận tiền ủng hộ. Nếu thấy hữu ích, hãy ủng hộ tác giả của dự án gốc Hashido.", "RuShido is free and takes no donations. If it helps you, please support the author of Hashido, the original project.", "RuShido 免费，不接受捐款。如果它对您有帮助，请支持原项目 Hashido 的作者。"); }
     sv := ScrollView {
         vertical-stretch: 1;
         VerticalLayout {
@@ -168,7 +168,7 @@ export component SupportPage inherits VerticalLayout {
             padding-right: 12px;
             spacing: 8px;
             alignment: start;
-            if root.donate.length > 0: SectionTitle { text: Tr.t("Mời tác giả một ly cà phê", "Buy the author a coffee", "请作者喝杯咖啡"); }
+            if root.donate.length > 0: SectionTitle { text: Tr.t("Ủng hộ tác giả gốc", "Support the original author", "支持原作者"); }
             for l in root.donate: LinkLine {
                 link: l;
                 open(u) => { root.open(u); }

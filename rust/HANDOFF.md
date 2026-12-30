@@ -17,7 +17,7 @@ Cập nhật: 2026-12-30. Người dùng giao tiếp bằng **tiếng Việt**.
 
 ## Cửa sổ (từ 2026-12-29)
 - 5 tab: Ổ đĩa, Hoạt động, Cấu hình, Ủng hộ, Giới thiệu. Icon là glyph của font "Segoe MDL2 Assets".
-- Tên tác giả, link và kênh ủng hộ nằm hết trong `src/about.rs`; danh sách rỗng thì mục đó tự ẩn. Dòng WinFsp ở tab Giới thiệu là điều kiện của giấy phép WinFsp, không được bỏ.
+- Tên tác giả, link và kênh ủng hộ nằm hết trong `src/about.rs`; mục ủng hộ chỉ dành cho tác giả gốc (Ersin Zorba), RuShido không nhận tiền; danh sách rỗng thì mục đó tự ẩn. Dòng WinFsp ở tab Giới thiệu là điều kiện của giấy phép WinFsp, không được bỏ.
 - Cấu hình lưu theo người dùng ở `%LOCALAPPDATA%\RuShido\settings.json` (`settings.rs`).
 - `VolumeStatus` có thêm `total`/`free`: dịch vụ bản cũ không gửi, khi đó thanh dung lượng ẩn.
 - Xem giao diện không cần ổ Mac: đặt `RUSHIDO_SHOTS=<thư mục có sẵn>` rồi chạy `cargo test -p rushido`, test `every_tab_draws` ghi ảnh `.ppm` của mọi tab.

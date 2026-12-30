@@ -40,6 +40,10 @@ cargo test --workspace
 
 Chương trình nằm ở `rust/target/release/rushido.exe`.
 
+## Ủng hộ
+
+RuShido không nhận tiền ủng hộ. Nếu thấy hữu ích, hãy [ủng hộ Ersin Zorba](https://github.com/sponsors/ErsinZorba), tác giả của Hashido.
+
 ## Giấy phép
 GNU General Public License, chỉ phiên bản 3, xem [LICENSE](LICENSE). Hashido: Copyright (C) 2026 Ersin Zorba. Các thành phần khác ở
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

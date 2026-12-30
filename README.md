@@ -54,6 +54,10 @@ Every push to `main` is tested, built and published as a release (`.github/workf
 
 Texts are written side by side in the three languages: `tr!("tiếng Việt", "English", "中文")` in Rust and `Tr.t(…)` in the `.slint` files.
 
+## Support
+
+RuShido takes no donations. If it helps you, please [support Ersin Zorba](https://github.com/sponsors/ErsinZorba), the author of Hashido.
+
 ## License
 GNU General Public License version 3 only, see [LICENSE](LICENSE). Hashido is Copyright (C) 2026 Ersin Zorba. Other components are listed
 in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

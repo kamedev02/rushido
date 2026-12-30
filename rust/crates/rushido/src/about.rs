@@ -19,10 +19,18 @@ pub struct Link {
 pub const AUTHOR: &str = "KameDev";
 
 /// The author's pages, e.g. `Link { name: "GitHub", value: same("github.com/…"), url: "https://github.com/…" }`.
-pub const AUTHOR_LINKS: &[Link] = &[];
+pub const AUTHOR_LINKS: &[Link] = &[Link {
+    name: "GitHub",
+    value: ["Mã nguồn, bản mới nhất và nơi báo lỗi của RuShido.", "RuShido's source code, latest release and bug reports.", "RuShido 的源代码、最新版本和问题反馈。"],
+    url: "https://github.com/kamedev02/rushido",
+}];
 
-/// Ways to donate, e.g. `Link { name: "Ngân hàng … — CHỦ TÀI KHOẢN", value: same("số tài khoản"), url: "" }`.
-pub const DONATE: &[Link] = &[];
+/// Donations go to the author of Hashido only; RuShido takes none.
+pub const DONATE: &[Link] = &[Link {
+    name: "Ersin Zorba",
+    value: ["Trang GitHub Sponsors của tác giả Hashido.", "The GitHub Sponsors page of Hashido's author.", "Hashido 作者的 GitHub Sponsors 页面。"],
+    url: "https://github.com/sponsors/ErsinZorba",
+}];
 
 pub const UPSTREAM: &[Link] = &[
     Link { name: "Hashido", value: ["Dự án gốc của Ersin Zorba mà RuShido dựa trên.", "The original project by Ersin Zorba that RuShido is based on.", "RuShido 所基于的原项目，作者 Ersin Zorba。"], url: HASHIDO_URL },
