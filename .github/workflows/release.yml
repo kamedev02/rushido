@@ -40,6 +40,8 @@ jobs:
 
       - name: Build
         working-directory: rust
+        env:
+          RUSHIDO_BUILD: ${{ github.run_number }} # compared with the latest release by update.rs
         run: cargo build --release --locked -p rushido -p rushido-tool
 
       - name: Package

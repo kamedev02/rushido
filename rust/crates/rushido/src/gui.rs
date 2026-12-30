@@ -11,7 +11,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::ipc::{self, DiskStatus, Reply, Request};
 use crate::settings::{Language, Settings, Theme};
-use crate::{about, log, setup};
+use crate::{about, log, setup, update};
 
 slint::slint! {
     #[edition = "1.19"]
@@ -252,6 +252,7 @@ fn fill_language(ui: &AppWindow, language: Language) {
 fn fill_static(ui: &AppWindow, s: &Settings) {
     fill_language(ui, s.language);
     ui.set_version(env!("CARGO_PKG_VERSION").into());
+    ui.set_full_version(update::own_version().into());
     ui.set_log_path(log::path().display().to_string().into());
     ui.set_author(about::AUTHOR.into());
     ui.set_language(match s.language {
@@ -267,6 +268,8 @@ fn fill_static(ui: &AppWindow, s: &Settings) {
     });
     ui.set_auto_open(s.auto_open);
     ui.set_show_system(s.show_system);
+    ui.set_check_updates(s.check_updates);
+    ui.set_skipped_update(s.skipped_update.as_str().into());
     ui.invoke_apply_theme();
 }
 
@@ -282,7 +285,14 @@ fn settings_of(ui: &AppWindow) -> Settings {
         3 => Language::Zh,
         _ => Language::System,
     };
-    Settings { theme, language, auto_open: ui.get_auto_open(), show_system: ui.get_show_system() }
+    Settings {
+        theme,
+        language,
+        auto_open: ui.get_auto_open(),
+        show_system: ui.get_show_system(),
+        check_updates: ui.get_check_updates(),
+        skipped_update: ui.get_skipped_update().into(),
+    }
 }
 
 fn apply(ui: &AppWindow, s: Snapshot) {
@@ -310,7 +320,7 @@ fn apply(ui: &AppWindow, s: Snapshot) {
 
 /// What to send with a bug report.
 fn diagnostics() -> String {
-    let mut out = format!("RuShido {}\n", env!("CARGO_PKG_VERSION"));
+    let mut out = format!("RuShido {}\n", update::own_version());
     out += &format!("WinFsp: {}\n", apfs_mount::winfsp::install_dir().unwrap_or_else(|| "not installed".into()));
     out += &format!("Service: {:?}\n", setup::status());
     match ipc::call(&Request { op: "status".into(), ..Default::default() }) {
@@ -385,6 +395,38 @@ fn elevated(cmd: &str) -> (bool, String) {
     }
 }
 
+/// Shows the bar about a newer release.
+fn show_update(ui: &AppWindow, found: update::Release) {
+    ui.set_update_url(found.url().into());
+    ui.set_update_version(found.to_string().into());
+}
+
+/// Looks for a newer release now, once a day and when woken, as long as the setting is on. Without a network it stays silent.
+fn watch_updates(weak: slint::Weak<AppWindow>, enabled: Arc<AtomicBool>, woken: mpsc::Receiver<()>) {
+    loop {
+        if enabled.load(Ordering::Relaxed) {
+            match update::check() {
+                Ok(Some(found)) => {
+                    let shown = weak.upgrade_in_event_loop(move |ui| {
+                        // Turned off meanwhile?
+                        if ui.get_check_updates() {
+                            show_update(&ui, found);
+                        }
+                    });
+                    if shown.is_err() {
+                        break;
+                    }
+                }
+                Ok(None) => {}
+                Err(e) => log!("update check: {e}"),
+            }
+        }
+        if woken.recv_timeout(Duration::from_secs(24 * 3600)) == Err(mpsc::RecvTimeoutError::Disconnected) {
+            break;
+        }
+    }
+}
+
 pub fn run() -> i32 {
     let ui = match AppWindow::new() {
         Ok(u) => u,
@@ -433,6 +475,30 @@ pub fn run() -> i32 {
         });
     }
 
+    let checking = Arc::new(AtomicBool::new(ui.get_check_updates()));
+    let (wake_updates, updates_woken) = mpsc::channel::<()>();
+    {
+        let (weak, checking) = (ui.as_weak(), checking.clone());
+        std::thread::spawn(move || watch_updates(weak, checking, updates_woken));
+    }
+    let weak = ui.as_weak();
+    let wk = wake.clone();
+    ui.on_find_update(move || {
+        if let Some(ui) = weak.upgrade() {
+            background(&ui, &wk, |weak| match update::check() {
+                Ok(Some(found)) => {
+                    let _ = weak.upgrade_in_event_loop(move |ui| {
+                        ui.set_skipped_update(SharedString::new());
+                        show_update(&ui, found);
+                    });
+                    (true, String::new())
+                }
+                Ok(None) => (true, tr!("Bạn đang dùng bản mới nhất.", "You have the latest version.", "您使用的已是最新版本。")),
+                Err(e) => (false, tr!("Không kiểm tra được bản mới ({e}). Hãy xem lại kết nối mạng.", "Could not check for a new version ({e}). Check your network connection.", "无法检查新版本（{e}）。请检查网络连接。")),
+            });
+        }
+    });
+
     let weak = ui.as_weak();
     let wk = wake.clone();
     ui.on_install(move || {
@@ -465,6 +531,12 @@ pub fn run() -> i32 {
             if let Err(e) = s.save() {
                 ui.set_message(tr!("Không lưu được cấu hình: {e}", "The settings could not be saved: {e}", "无法保存设置：{e}").into());
                 ui.set_message_error(true);
+            }
+            if !s.check_updates {
+                ui.set_update_version(SharedString::new());
+            }
+            if !checking.swap(s.check_updates, Ordering::Relaxed) && s.check_updates {
+                let _ = wake_updates.send(());
             }
             rebuild.store(true, Ordering::Relaxed);
             let _ = wk.send(());

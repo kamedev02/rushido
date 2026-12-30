@@ -12,7 +12,7 @@ apfs-core = { path = "../apfs-core" }
 apfs-windows = { path = "../apfs-windows" }
 apfs-mount = { path = "../apfs-mount" }
 windows-service = "0.8.1"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_System_Threading", "Win32_Security", "Win32_Security_Authorization", "Win32_UI_WindowsAndMessaging", "Win32_System_Console", "Win32_System_SystemInformation", "Win32_System_Pipes", "Win32_System_RemoteDesktop", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug", "Win32_System_LibraryLoader", "Win32_System_Kernel"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_System_Threading", "Win32_Security", "Win32_Security_Authorization", "Win32_UI_WindowsAndMessaging", "Win32_System_Console", "Win32_System_SystemInformation", "Win32_System_Pipes", "Win32_System_RemoteDesktop", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug", "Win32_System_LibraryLoader", "Win32_System_Kernel", "Win32_Networking_WinHttp"] }
 serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true
 zeroize.workspace = true

@@ -13,6 +13,7 @@ mod manager;
 mod service;
 mod settings;
 mod setup;
+mod update;
 mod writing;
 
 use std::io::Write as _;

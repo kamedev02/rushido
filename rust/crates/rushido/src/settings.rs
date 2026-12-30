@@ -36,7 +36,7 @@ impl Language {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(default)]
 pub struct Settings {
     pub theme: Theme,
@@ -45,6 +45,16 @@ pub struct Settings {
     pub auto_open: bool,
     /// List the macOS system volumes (never mounted).
     pub show_system: bool,
+    /// Ask GitHub for a newer release while the window is open.
+    pub check_updates: bool,
+    /// The release the user does not want to hear about again.
+    pub skipped_update: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { theme: Theme::System, language: Language::System, auto_open: false, show_system: false, check_updates: true, skipped_update: String::new() }
+    }
 }
 
 fn path() -> Option<PathBuf> {
@@ -82,7 +92,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rushido-settings-test-{}", std::process::id()));
         let p = dir.join("settings.json");
         assert_eq!(Settings::load_from(&p), Settings::default());
-        let s = Settings { theme: Theme::Dark, language: Language::Zh, auto_open: true, show_system: true };
+        let s = Settings { theme: Theme::Dark, language: Language::Zh, auto_open: true, show_system: true, check_updates: false, skipped_update: "1.9.1 (build 4)".into() };
         s.save_to(&p).unwrap();
         assert_eq!(Settings::load_from(&p), s);
         std::fs::write(&p, b"{\"theme\":\"light\"}").unwrap();

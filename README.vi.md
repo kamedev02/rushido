@@ -14,6 +14,7 @@ Mở ổ đĩa Mac (APFS) trong Windows Explorer như ổ thường. RuShido là
 - **Volume mã hóa** mở được ở chế độ chỉ đọc bằng mật khẩu.
 - **File do macOS nén** (zlib, LZVN, LZFSE) đọc được như file thường.
 - **Ngôn ngữ:** tiếng Việt, tiếng Anh, tiếng Trung giản thể (**Cấu hình › Ngôn ngữ**; mặc định theo Windows).
+- **Báo bản mới:** cửa sổ báo khi có bản phát hành mới. RuShido hỏi GitHub mỗi ngày một lần, có thể tắt trong **Cấu hình**.
 
 ### Chưa hỗ trợ
 Ghi lên volume mã hóa, Fusion Drive và ổ có snapshot; HFS+; bản sao lưu Time Machine; mở ảnh đĩa trong cửa sổ. File chỉ nằm trên iCloud

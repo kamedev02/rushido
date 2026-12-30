@@ -40,6 +40,7 @@ export component SettingsPage inherits VerticalLayout {
     in-out property <int> language;
     in-out property <bool> auto-open;
     in-out property <bool> show-system;
+    in-out property <bool> check-updates;
     in property <string> service-text;
     in property <bool> service-installed;
     in property <bool> winfsp-ok;
@@ -129,6 +130,12 @@ export component SettingsPage inherits VerticalLayout {
                 Button { text: root.winfsp-ok ? Tr.t("Trang WinFsp", "WinFsp website", "WinFsp 网站") : Tr.t("Tải WinFsp", "Get WinFsp", "下载 WinFsp"); clicked => { root.get-winfsp(); } }
             }
             SettingRow {
+                icon: "\u{E896}";
+                title: Tr.t("Báo khi có bản mới", "Tell me about new versions", "有新版本时通知我");
+                detail: Tr.t("Hỏi GitHub khi mở cửa sổ và mỗi ngày một lần. Không gửi thông tin về ổ đĩa của bạn.", "Asks GitHub when the window opens and once a day. Nothing about your disks is sent.", "打开窗口时及每天一次向 GitHub 查询。不会发送有关您磁盘的任何信息。");
+                Switch { checked <=> root.check-updates; toggled => { root.changed(); } }
+            }
+            SettingRow {
                 icon: "\u{E8A5}";
                 title: Tr.t("File log", "Log file", "日志文件");
                 detail: root.log-path;
@@ -195,6 +202,9 @@ export component SupportPage inherits VerticalLayout {
 
 export component AboutPage inherits VerticalLayout {
     in property <string> version;
+    in property <string> full-version;
+    in property <bool> working;
+    callback find-update();
     in property <string> service-version;
     in property <string> author;
     in property <[LinkRow]> author-links;
@@ -213,10 +223,15 @@ export component AboutPage inherits VerticalLayout {
             horizontal-stretch: 1;
             spacing: 2px;
             Text { text: "RuShido"; font-size: 24px; font-weight: 600; }
-            Muted { text: Tr.t("Phiên bản ", "Version ", "版本 ") + root.version; }
+            Muted { text: Tr.t("Phiên bản ", "Version ", "版本 ") + root.full-version; }
             if root.service-version != "" && root.service-version != root.version: Muted {
                 text: Tr.t("Dịch vụ đang chạy bản ", "The running service is version ", "正在运行的服务版本为 ") + root.service-version + Tr.t(". Vào Cấu hình, bấm “Cài lại” để cập nhật.", ". Click “Reinstall” in Settings to update it.", "。请在“设置”中点击“重新安装”进行更新。");
             }
+        }
+        VerticalLayout {
+            alignment: center;
+            padding-right: 12px;
+            Button { text: Tr.t("Kiểm tra bản mới", "Check for updates", "检查更新"); enabled: !root.working; clicked => { root.find-update(); } }
         }
     }
     sv := ScrollView {

@@ -139,7 +139,7 @@ fn every_tab_draws() {
         (Theme::Light, Language::Zh, "zh"),
     ];
     for (theme, language, suffix) in looks {
-        let settings = Settings { theme, language, auto_open: false, show_system: true };
+        let settings = Settings { theme, language, auto_open: false, show_system: true, check_updates: true, skipped_update: "1.9.0 (build 1)".into() };
         fill_static(&ui, &settings);
         assert_eq!(settings_of(&ui), settings);
         // Another language and back while the settings are shown: the choices stay
@@ -176,6 +176,10 @@ fn every_tab_draws() {
         ui.set_confirm_write(200);
         draw(&format!("write-{suffix}"), 880, 900);
         ui.set_confirm_write(-1);
+        ui.set_update_version("1.9.2 (build 12)".into());
+        draw(&format!("update-{suffix}"), 880, 620);
+        draw(&format!("update-small-{suffix}"), 680, 460);
+        ui.set_update_version(SharedString::new());
         for (page, name) in [(1, "activity"), (2, "settings"), (3, "support"), (4, "about")] {
             ui.set_page(page);
             draw(&format!("{name}-{suffix}"), 880, 620);

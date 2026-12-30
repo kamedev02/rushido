@@ -20,6 +20,12 @@ export component AppWindow inherits Window {
     // 0 disks, 1 activity, 2 settings, 3 support, 4 about
     in-out property <int> page;
     in property <string> version;
+    // With the build number
+    in property <string> full-version;
+    // The newer release, "" none
+    in property <string> update-version;
+    in property <string> update-url;
+    in-out property <string> skipped-update;
     in property <string> service-version;
     in property <string> service-text;
     in property <string> service-short;
@@ -43,6 +49,7 @@ export component AppWindow inherits Window {
     in-out property <int> language;
     in-out property <bool> auto-open;
     in-out property <bool> show-system;
+    in-out property <bool> check-updates;
 
     in property <string> author;
     in property <[LinkRow]> author-links;
@@ -53,6 +60,7 @@ export component AppWindow inherits Window {
     callback install();
     callback uninstall();
     callback get-winfsp();
+    callback find-update();
     callback open-log();
     callback open-drive(string);
     callback open-url(string);
@@ -128,6 +136,31 @@ export component AppWindow inherits Window {
             padding-bottom: 16px;
             spacing: 12px;
 
+            if root.update-version != "" && root.update-version != root.skipped-update: Rectangle {
+                border-radius: 8px;
+                background: Palette.accent-background.with-alpha(0.14);
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 14px;
+                    spacing: 12px;
+                    Icon { width: 18px; text: "\u{E896}"; }
+                    Text {
+                        text: Tr.t("Đã có RuShido ", "RuShido ", "RuShido ") + root.update-version + Tr.t(".", " is available.", " 已发布。");
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button { text: Tr.t("Bỏ qua bản này", "Skip this version", "跳过此版本"); clicked => { root.skipped-update = root.update-version; root.settings-changed(); } }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button { primary: true; text: Tr.t("Tải về", "Download", "下载"); clicked => { root.open-url(root.update-url); } }
+                    }
+                }
+            }
+
             if root.page == 0: DisksPage {
                 vertical-stretch: 1;
                 disks: root.disks;
@@ -160,6 +193,7 @@ export component AppWindow inherits Window {
                 language <=> root.language;
                 auto-open <=> root.auto-open;
                 show-system <=> root.show-system;
+                check-updates <=> root.check-updates;
                 service-text: root.service-text;
                 service-installed: root.service-installed;
                 winfsp-ok: root.winfsp-ok;
@@ -183,6 +217,9 @@ export component AppWindow inherits Window {
             if root.page == 4: AboutPage {
                 vertical-stretch: 1;
                 version: root.version;
+                full-version: root.full-version;
+                working: root.working;
+                find-update => { root.find-update(); }
                 service-version: root.service-version;
                 author: root.author;
                 author-links: root.author-links;

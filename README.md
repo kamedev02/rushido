@@ -16,6 +16,7 @@ Opens Mac disks (APFS) in Windows Explorer like any other drive. RuShido is a re
 - **Encrypted volumes** open read-only with their password.
 - **Files compressed by macOS** (zlib, LZVN, LZFSE) are read as normal files.
 - **Languages:** English, Vietnamese and Simplified Chinese (**Settings › Language**; follows Windows by default).
+- **Update notice:** the window tells you when a new release is out. It asks GitHub once a day; you can turn this off in **Settings**.
 
 ### Not supported yet
 Writing to encrypted volumes, Fusion Drives and disks with snapshots; HFS+; Time Machine backups; disk images in the window. Files that
